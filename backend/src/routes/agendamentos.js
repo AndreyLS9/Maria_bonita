@@ -11,9 +11,9 @@ const { autenticar } = require('../middlewares/auth');
 
 const router = express.Router();
 
-router.use(autenticar);
-
 router.get('/disponibilidade', listarHorariosDisponiveis);
+
+router.use(autenticar);
 router.get('/', listarAgendamentos);
 router.get('/:id', obterAgendamento);
 router.post('/', criarAgendamento);

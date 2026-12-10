@@ -183,6 +183,13 @@ async function excluirCliente(req, res, next) {
       return res.status(404).json({ erro: 'Cliente não encontrado.' });
     }
 
+    const totalAgendamentos = await prisma.agendamento.count({ where: { clienteId: id } });
+    if (totalAgendamentos > 0) {
+      return res.status(409).json({
+        erro: 'Cliente possui agendamentos registrados e não pode ser excluído.',
+      });
+    }
+
     await prisma.usuario.delete({ where: { id } });
     return res.status(200).json({ mensagem: 'Cliente removido com sucesso.' });
   } catch (err) {

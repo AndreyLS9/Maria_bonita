@@ -1,9 +1,31 @@
-const bcrypt = require('bcryptjs');
+const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const prisma = require('../lib/prisma');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'dev_secret_change_me';
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
+
+function gerarToken(usuario) {
+  return jwt.sign(
+    { id: usuario.id, perfil: usuario.perfil },
+    JWT_SECRET,
+    { expiresIn: JWT_EXPIRES_IN }
+  );
+}
+
+const SELECT_USUARIO = {
+  id: true,
+  nome: true,
+  email: true,
+  telefone: true,
+  perfil: true,
+  cep: true,
+  logradouro: true,
+  bairro: true,
+  cidade: true,
+  uf: true,
+  criadoEm: true,
+};
 
 async function cadastrar(req, res, next) {
   try {
@@ -11,6 +33,9 @@ async function cadastrar(req, res, next) {
 
     if (!nome || !email || !senha) {
       return res.status(400).json({ erro: 'Nome, e-mail e senha são obrigatórios.' });
+    }
+    if (String(senha).length < 6) {
+      return res.status(400).json({ erro: 'A senha deve ter pelo menos 6 caracteres.' });
     }
 
     const emailNormalizado = String(email).trim().toLowerCase();
@@ -32,32 +57,15 @@ async function cadastrar(req, res, next) {
         telefone: telefone ? String(telefone).trim() : null,
         perfil: 'CLIENTE',
         cep: cep ? String(cep).replace(/\D/g, '') : null,
-        logradouro: logradouro || null,
-        bairro: bairro || null,
-        cidade: cidade || null,
-        uf: uf ? String(uf).toUpperCase() : null,
+        logradouro: logradouro ? String(logradouro).trim() : null,
+        bairro: bairro ? String(bairro).trim() : null,
+        cidade: cidade ? String(cidade).trim() : null,
+        uf: uf ? String(uf).trim().toUpperCase() : null,
       },
-      select: {
-        id: true,
-        nome: true,
-        email: true,
-        telefone: true,
-        perfil: true,
-        cep: true,
-        logradouro: true,
-        bairro: true,
-        cidade: true,
-        uf: true,
-        criadoEm: true,
-      },
+      select: SELECT_USUARIO,
     });
 
-    const token = jwt.sign(
-      { id: usuario.id, perfil: usuario.perfil },
-      JWT_SECRET,
-      { expiresIn: JWT_EXPIRES_IN }
-    );
-
+    const token = gerarToken(usuario);
     return res.status(201).json({ token, usuario });
   } catch (err) {
     next(err);
@@ -86,27 +94,10 @@ async function login(req, res, next) {
       return res.status(401).json({ erro: 'Credenciais inválidas.' });
     }
 
-    const token = jwt.sign(
-      { id: usuario.id, perfil: usuario.perfil },
-      JWT_SECRET,
-      { expiresIn: JWT_EXPIRES_IN }
-    );
+    const token = gerarToken(usuario);
+    const { senhaHash, ...usuarioSeguro } = usuario;
 
-    return res.status(200).json({
-      token,
-      usuario: {
-        id: usuario.id,
-        nome: usuario.nome,
-        email: usuario.email,
-        telefone: usuario.telefone,
-        perfil: usuario.perfil,
-        cep: usuario.cep,
-        logradouro: usuario.logradouro,
-        bairro: usuario.bairro,
-        cidade: usuario.cidade,
-        uf: usuario.uf,
-      },
-    });
+    return res.status(200).json({ token, usuario: usuarioSeguro });
   } catch (err) {
     next(err);
   }
@@ -116,19 +107,7 @@ async function perfil(req, res, next) {
   try {
     const usuario = await prisma.usuario.findUnique({
       where: { id: Number(req.usuario.id) },
-      select: {
-        id: true,
-        nome: true,
-        email: true,
-        telefone: true,
-        perfil: true,
-        cep: true,
-        logradouro: true,
-        bairro: true,
-        cidade: true,
-        uf: true,
-        criadoEm: true,
-      },
+      select: SELECT_USUARIO,
     });
 
     if (!usuario) {

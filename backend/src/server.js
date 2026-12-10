@@ -10,7 +10,21 @@ const clientesRoutes = require('./routes/clientes');
 
 const app = express();
 
-app.use(cors({ origin: process.env.FRONTEND_URL || 'http://localhost:5173' }));
+const origensPermitidas = (process.env.FRONTEND_URL || 'http://localhost:5173')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || origensPermitidas.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error('Origem não permitida pelo CORS'));
+    },
+  })
+);
 app.use(express.json());
 
 app.get('/', (req, res) => {
@@ -22,6 +36,10 @@ app.use('/servicos', servicosRoutes);
 app.use('/profissionais', profissionaisRoutes);
 app.use('/agendamentos', agendamentosRoutes);
 app.use('/clientes', clientesRoutes);
+
+app.use((req, res) => {
+  res.status(404).json({ erro: 'Rota não encontrada' });
+});
 
 app.use((err, req, res, next) => {
   console.error(err);

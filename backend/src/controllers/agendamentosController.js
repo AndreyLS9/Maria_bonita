@@ -236,6 +236,11 @@ async function atualizarAgendamento(req, res, next) {
         erro: 'Clientes só podem cancelar seus próprios agendamentos.',
       });
     }
+    if (existente.status === 'CANCELADO' && status && status !== 'CANCELADO') {
+      return res.status(400).json({
+        erro: 'Não é possível alterar o status de um agendamento cancelado.',
+      });
+    }
 
     const atualizado = await prisma.agendamento.update({
       where: { id },
