@@ -15,8 +15,8 @@ app.get('/', (req, res) => {
 
 app.use('/auth', authRoutes);
 // Próximas rotas (use autenticar / somenteAdmin conforme o caso):
-// app.use('/servicos', require('./routes/servicos'));
-// app.use('/profissionais', require('./routes/profissionais'));
+app.use('/servicos', require('./routes/servicos'));
+app.use('/profissionais', require('./routes/profissionais'));
 // app.use('/agendamentos', require('./routes/agendamentos'));
 // app.use('/clientes', require('./routes/clientes'));
 
