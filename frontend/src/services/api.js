@@ -1,18 +1,31 @@
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+const RAW_API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+export const API_URL = String(RAW_API_URL).replace(/\/+$/, '');
+
+function construirQueryString(params = {}) {
+  const entries = Object.entries(params).filter(
+    ([, valor]) => valor !== undefined && valor !== null && String(valor).trim() !== ''
+  );
+  if (entries.length === 0) return '';
+  return `?${new URLSearchParams(entries).toString()}`;
+}
 
 export function obterToken(tokenOverride) {
-  if (tokenOverride) return tokenOverride;
+  if (tokenOverride && typeof tokenOverride === 'string') {
+    const limpo = tokenOverride.trim();
+    if (limpo && limpo !== 'undefined' && limpo !== 'null') return limpo;
+  }
   try {
-    return localStorage.getItem('token') || '';
+    const salvo = (localStorage.getItem('token') || '').trim();
+    return salvo && salvo !== 'undefined' && salvo !== 'null' ? salvo : '';
   } catch {
     return '';
   }
 }
 
-export function montarHeaders(tokenOverride, extraHeaders = {}) {
+export function montarHeaders(tokenOverride, extraHeaders = {}, temBody = true) {
   const token = obterToken(tokenOverride);
   return {
-    'Content-Type': 'application/json',
+    ...(temBody ? { 'Content-Type': 'application/json' } : {}),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...extraHeaders,
   };
@@ -22,23 +35,46 @@ export async function request(path, options = {}) {
   const { token, headers: customHeaders, body, ...rest } = options;
 
   const temBody = body !== undefined && body !== null;
+  const ehFormData = typeof FormData !== 'undefined' && body instanceof FormData;
   const headers = {
-    ...(temBody ? { 'Content-Type': 'application/json' } : {}),
+    ...(!ehFormData && temBody ? { 'Content-Type': 'application/json' } : {}),
     ...(obterToken(token) ? { Authorization: `Bearer ${obterToken(token)}` } : {}),
     ...customHeaders,
   };
 
-  const response = await fetch(`${API_URL}${path}`, {
+  const caminhoNormalizado = path.startsWith('/') ? path : `/${path}`;
+  const corpoFinal = !temBody
+    ? undefined
+    : ehFormData || typeof body === 'string'
+      ? body
+      : JSON.stringify(body);
+
+  const response = await fetch(`${API_URL}${caminhoNormalizado}`, {
     ...rest,
     headers,
-    ...(temBody ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {}),
+    ...(corpoFinal !== undefined ? { body: corpoFinal } : {}),
   });
 
-  const data = await response.json().catch(() => null);
+  if (response.status === 204) {
+    return null;
+  }
+
+  const textoResposta = await response.text().catch(() => '');
+  let data = null;
+  if (textoResposta) {
+    try {
+      data = JSON.parse(textoResposta);
+    } catch {
+      data = textoResposta;
+    }
+  }
 
   if (!response.ok) {
     const mensagem =
-      data?.erro || data?.message || `Erro na requisição (${response.status}).`;
+      (typeof data === 'object' && data !== null && (data.erro || data.message)) ||
+      (typeof data === 'string' && data.trim() && !data.trim().startsWith('<')
+        ? data.trim()
+        : `Erro na requisição (${response.status}).`);
     const erro = new Error(mensagem);
     erro.status = response.status;
     erro.data = data;
@@ -58,11 +94,10 @@ export const authApi = {
 };
 
 export const servicosApi = {
-  listar: (params = {}) => {
-    const qs = new URLSearchParams(params).toString();
-    return request(`/servicos${qs ? `?${qs}` : ''}`);
-  },
-  obter: (id) => request(`/servicos/${id}`),
+  listar: (params = {}, token) =>
+    request(`/servicos${construirQueryString(params)}`, { token }),
+  obter: (id, token) =>
+    request(`/servicos/${id}`, { token }),
   criar: (dados, token) =>
     request('/servicos', { method: 'POST', body: dados, token }),
   atualizar: (id, dados, token) =>
@@ -72,14 +107,16 @@ export const servicosApi = {
 };
 
 export const profissionaisApi = {
-  listar: (params = {}) => {
-    const qs = new URLSearchParams(params).toString();
-    return request(`/profissionais${qs ? `?${qs}` : ''}`);
-  },
-  obter: (id) => request(`/profissionais/${id}`),
-  horariosDisponiveis: (id, { data, servicoId }) => {
-    const qs = new URLSearchParams({ data, servico_id: servicoId }).toString();
-    return request(`/profissionais/${id}/horarios-disponiveis?${qs}`);
+  listar: (params = {}, token) =>
+    request(`/profissionais${construirQueryString(params)}`, { token }),
+  obter: (id, token) =>
+    request(`/profissionais/${id}`, { token }),
+  horariosDisponiveis: (id, { data, servicoId, servico_id } = {}, token) => {
+    const qs = construirQueryString({
+      data,
+      servico_id: servico_id ?? servicoId,
+    });
+    return request(`/profissionais/${id}/horarios-disponiveis${qs}`, { token });
   },
   criar: (dados, token) =>
     request('/profissionais', { method: 'POST', body: dados, token }),
@@ -90,13 +127,11 @@ export const profissionaisApi = {
 };
 
 export const agendamentosApi = {
-  listar: (token, params = {}) => {
-    const qs = new URLSearchParams(params).toString();
-    return request(`/agendamentos${qs ? `?${qs}` : ''}`, { token });
-  },
-  disponibilidade: ({ profissionalId, servicoId, data }, token) => {
-    const qs = new URLSearchParams({ profissionalId, servicoId, data }).toString();
-    return request(`/agendamentos/disponibilidade?${qs}`, { token });
+  listar: (token, params = {}) =>
+    request(`/agendamentos${construirQueryString(params)}`, { token }),
+  disponibilidade: ({ profissionalId, servicoId, data } = {}, token) => {
+    const qs = construirQueryString({ profissionalId, servicoId, data });
+    return request(`/agendamentos/disponibilidade${qs}`, { token });
   },
   criar: (dados, token) =>
     request('/agendamentos', { method: 'POST', body: dados, token }),
@@ -111,9 +146,12 @@ export const agendamentosApi = {
 };
 
 export const clientesApi = {
-  buscarCep: (cep) => request(`/clientes/cep/${String(cep).replace(/\D/g, '')}`),
-  listar: (token) => request('/clientes', { token }),
-  obter: (id, token) => request(`/clientes/${id}`, { token }),
+  buscarCep: (cep) =>
+    request(`/clientes/cep/${String(cep || '').replace(/\D/g, '')}`),
+  listar: (token) =>
+    request('/clientes', { token }),
+  obter: (id, token) =>
+    request(`/clientes/${id}`, { token }),
   atualizar: (id, dados, token) =>
     request(`/clientes/${id}`, { method: 'PATCH', body: dados, token }),
   excluir: (id, token) =>

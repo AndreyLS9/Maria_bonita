@@ -33,8 +33,8 @@ const DIAS_DEZEMBRO_2026 = [
   { day: 6, label: 'Domingo, 6 de dezembro', disabled: true },
   { day: 7, label: 'Segunda, 7 de dezembro', disabled: true },
   { day: 8, label: 'Terça, 8 de dezembro', disabled: true },
-  { day: 9, label: 'Quarta, 9 de dezembro', disabled: false, today: true },
-  { day: 10, label: 'Quinta, 10 de dezembro', disabled: false },
+  { day: 9, label: 'Quarta, 9 de dezembro', disabled: false },
+  { day: 10, label: 'Quinta, 10 de dezembro', disabled: false, today: true },
   { day: 11, label: 'Sexta, 11 de dezembro', disabled: false },
   { day: 12, label: 'Sábado, 12 de dezembro', disabled: false },
   { day: 13, label: 'Domingo, 13 de dezembro', disabled: true },
@@ -58,17 +58,6 @@ const DIAS_DEZEMBRO_2026 = [
   { day: 31, label: 'Quinta, 31 de dezembro', disabled: false },
 ];
 
-const HORARIOS_PADRAO = [
-  { time: '09:00', available: true },
-  { time: '10:00', available: true },
-  { time: '11:30', available: true },
-  { time: '13:00', available: false },
-  { time: '14:00', available: true },
-  { time: '15:30', available: true },
-  { time: '16:00', available: false },
-  { time: '17:00', available: true },
-];
-
 function formatarDataIso(dia, mes = 12, ano = 2026) {
   const mm = String(mes).padStart(2, '0');
   const dd = String(dia).padStart(2, '0');
@@ -85,15 +74,18 @@ export default function AgendarHorario({
 }) {
   const { token: tokenContexto } = useAuth();
   const token = tokenProp || tokenContexto;
+  const agendamentoRemarcar = estadoInicial?.remarcar || null;
 
   const [menuAberto, setMenuAberto] = useState(false);
-  const [servico, setServico] = useState(servicoProp || estadoInicial?.servico || SERVICO_PADRAO);
+  const [servico, setServico] = useState(
+    () => servicoProp || estadoInicial?.servico || SERVICO_PADRAO
+  );
   const [profissional, setProfissional] = useState(
-    profissionalProp || estadoInicial?.profissional || PROFISSIONAL_PADRAO
+    () => profissionalProp || estadoInicial?.profissional || PROFISSIONAL_PADRAO
   );
   const [selectedDay, setSelectedDay] = useState(12);
   const [selectedTime, setSelectedTime] = useState('14:00');
-  const [horarios, setHorarios] = useState(HORARIOS_PADRAO);
+  const [horarios, setHorarios] = useState([]);
 
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -102,10 +94,14 @@ export default function AgendarHorario({
 
   useEffect(() => {
     if (servicoProp || estadoInicial?.servico) {
-      setServico(servicoProp || estadoInicial.servico);
+      setServico((atual) => ({ ...SERVICO_PADRAO, ...atual, ...(servicoProp || estadoInicial.servico) }));
     }
     if (profissionalProp || estadoInicial?.profissional) {
-      setProfissional(profissionalProp || estadoInicial.profissional);
+      setProfissional((atual) => ({
+        ...PROFISSIONAL_PADRAO,
+        ...atual,
+        ...(profissionalProp || estadoInicial.profissional),
+      }));
     }
   }, [servicoProp, profissionalProp, estadoInicial]);
 
@@ -120,23 +116,36 @@ export default function AgendarHorario({
         ]);
         if (!ativo) return;
 
-        if (!servicoProp && !estadoInicial?.servico && Array.isArray(listaServicos) && listaServicos.length > 0) {
-          const encontrado = listaServicos.find((s) => s.id === servico?.id) || listaServicos[0];
-          setServico((atual) => ({ ...SERVICO_PADRAO, ...atual, ...encontrado }));
+        if (Array.isArray(listaServicos) && listaServicos.length > 0) {
+          setServico((atual) => {
+            if (servicoProp || estadoInicial?.servico) return atual;
+            const encontrado =
+              listaServicos.find(
+                (s) =>
+                  s.id === atual?.id ||
+                  (agendamentoRemarcar?.servico &&
+                    String(s.nome).toLowerCase() === String(agendamentoRemarcar.servico).toLowerCase())
+              ) || listaServicos[0];
+            return { ...SERVICO_PADRAO, ...atual, ...encontrado };
+          });
         }
 
-        if (
-          !profissionalProp &&
-          !estadoInicial?.profissional &&
-          Array.isArray(listaProfissionais) &&
-          listaProfissionais.length > 0
-        ) {
-          const encontrada =
-            listaProfissionais.find((p) => p.id === profissional?.id) || listaProfissionais[0];
-          setProfissional((atual) => ({ ...PROFISSIONAL_PADRAO, ...atual, ...encontrada }));
+        if (Array.isArray(listaProfissionais) && listaProfissionais.length > 0) {
+          setProfissional((atual) => {
+            if (profissionalProp || estadoInicial?.profissional) return atual;
+            const encontrada =
+              listaProfissionais.find(
+                (p) =>
+                  p.id === atual?.id ||
+                  (agendamentoRemarcar?.profissional &&
+                    String(p.nome).toLowerCase() ===
+                      String(agendamentoRemarcar.profissional).toLowerCase())
+              ) || listaProfissionais[0];
+            return { ...PROFISSIONAL_PADRAO, ...atual, ...encontrada };
+          });
         }
       } catch {
-        // Mantém serviço e profissional padrão caso a API não responda
+        // Mantém catálogo padrão se a API estiver indisponível
       }
     }
 
@@ -144,7 +153,7 @@ export default function AgendarHorario({
     return () => {
       ativo = false;
     };
-  }, [token, servicoProp, profissionalProp, estadoInicial]);
+  }, [token, servicoProp, profissionalProp, estadoInicial, agendamentoRemarcar]);
 
   const diaSelecionadoObj = useMemo(
     () => DIAS_DEZEMBRO_2026.find((d) => d.day === selectedDay) || DIAS_DEZEMBRO_2026[11],
@@ -166,49 +175,54 @@ export default function AgendarHorario({
       const dataIso = formatarDataIso(selectedDay);
 
       try {
-        const dados = profissional?.id && servico?.id
-          ? await profissionaisApi.horariosDisponiveis(profissional.id, {
-              data: dataIso,
-              servicoId: servico.id,
-            })
-          : await agendamentosApi.disponibilidade(
-              {
+        const dados =
+          profissional?.id && servico?.id
+            ? await profissionaisApi.horariosDisponiveis(profissional.id, {
                 data: dataIso,
-                ...(profissional?.id ? { profissionalId: profissional.id } : {}),
-                ...(servico?.id ? { servicoId: servico.id } : {}),
-              },
-              token
-            );
+                servicoId: servico.id,
+              })
+            : await agendamentosApi.disponibilidade(
+                {
+                  data: dataIso,
+                  ...(profissional?.id ? { profissionalId: profissional.id } : {}),
+                  ...(servico?.id ? { servicoId: servico.id } : {}),
+                },
+                token
+              );
 
-        if (!ativo || !dados) return;
+        if (!ativo) return;
 
-        const listaSlots = Array.isArray(dados.horarios)
+        const listaSlots = Array.isArray(dados?.horarios)
           ? dados.horarios
           : Array.isArray(dados)
           ? dados
-          : null;
+          : [];
 
-        if (listaSlots && listaSlots.length > 0) {
-          const normalizados = listaSlots.map((item) => {
+        const normalizados = listaSlots
+          .map((item) => {
             if (typeof item === 'string') {
               return { time: item, available: true };
             }
             return {
-              time: item.time || item.horario,
-              available: item.available ?? item.disponivel ?? true,
+              time: item?.time || item?.horario || '',
+              available: item?.available ?? item?.disponivel ?? true,
             };
-          });
-          setHorarios(normalizados);
-          const primeiroLivre = normalizados.find((s) => s.available);
-          if (primeiroLivre && !normalizados.some((s) => s.time === selectedTime && s.available)) {
-            setSelectedTime(primeiroLivre.time);
-          }
-        } else {
-          setHorarios(HORARIOS_PADRAO);
+          })
+          .filter((slot) => Boolean(slot.time));
+
+        setHorarios(normalizados);
+
+        const livres = normalizados.filter((s) => s.available);
+        if (livres.length === 0) {
+          setSelectedTime('');
+        } else if (!livres.some((s) => s.time === selectedTime)) {
+          setSelectedTime(livres[0].time);
         }
       } catch {
         if (!ativo) return;
-        setHorarios(HORARIOS_PADRAO);
+        setHorarios([]);
+        setSelectedTime('');
+        setErro('Não foi possível consultar os horários disponíveis no servidor.');
       } finally {
         if (ativo) setLoadingSlots(false);
       }
@@ -256,10 +270,32 @@ export default function AgendarHorario({
     setSubmitting(true);
     try {
       const criado = await agendamentosApi.criar(payloadBackend, token);
-      if (typeof onConfirmSchedule === 'function') {
-        onConfirmSchedule({ ...payloadBackend, horario: selectedTime, servico, profissional, criado });
+
+      if (agendamentoRemarcar?.id) {
+        try {
+          await agendamentosApi.cancelar(agendamentoRemarcar.id, token);
+        } catch {
+          // Mantém o novo agendamento criado mesmo se o cancelamento anterior exigir ação no painel
+        }
       }
-      setSucesso('Horário reservado com sucesso!');
+
+      if (typeof onConfirmSchedule === 'function') {
+        onConfirmSchedule({
+          ...payloadBackend,
+          horario: selectedTime,
+          servico,
+          profissional,
+          remarcadoDe: agendamentoRemarcar?.id || null,
+          criado,
+        });
+      }
+
+      setSucesso(
+        agendamentoRemarcar?.id
+          ? 'Agendamento remarcado com sucesso!'
+          : 'Horário reservado com sucesso!'
+      );
+
       if (typeof onNavigate === 'function') {
         onNavigate('/meus-agendamentos');
       }
@@ -368,7 +404,7 @@ export default function AgendarHorario({
             <div className="pt-gutter-md border-t border-outline-variant">
               <button
                 type="button"
-                onClick={() => irPara('/entrar')}
+                onClick={() => irPara('/auth')}
                 className="w-full inline-flex items-center justify-center px-gutter-lg py-3 rounded-full bg-surface-container-high text-on-surface border border-outline font-body text-label-lg"
               >
                 <span>Entrar</span>
@@ -493,9 +529,13 @@ export default function AgendarHorario({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg md:gap-gutter-xl items-start">
             <section className="lg:col-span-8 bg-surface-container-high border border-outline-variant rounded-lg p-gutter-md md:p-gutter-xl shadow-[0_10px_30px_-10px_rgba(35,9,3,0.06)] flex flex-col gap-gutter-md md:gap-gutter-xl">
               <header className="hidden md:flex flex-col gap-gutter-xs border-b border-outline-variant pb-gutter-lg">
-                <h1 className="font-headline text-headline-md text-on-surface">Escolha a data e o horário</h1>
+                <h1 className="font-headline text-headline-md text-on-surface">
+                  {agendamentoRemarcar ? 'Remarcar data e horário' : 'Escolha a data e o horário'}
+                </h1>
                 <p className="font-body text-body-md text-on-surface-muted text-pretty">
-                  Selecione um dia disponível no calendário e escolha o melhor horário para o seu atendimento.
+                  {agendamentoRemarcar
+                    ? `Selecione um novo dia e horário para substituir o atendimento de ${agendamentoRemarcar.servico}.`
+                    : 'Selecione um dia disponível no calendário e escolha o melhor horário para o seu atendimento.'}
                 </p>
               </header>
 
@@ -616,75 +656,83 @@ export default function AgendarHorario({
                     </span>
                   </div>
 
-                  {/* Grid mobile (3 colunas) */}
-                  <div className="grid grid-cols-3 gap-gutter-sm tabular-nums md:hidden">
-                    {horarios.slice(0, 6).map((slot) => {
-                      const isSelected = slot.time === selectedTime && slot.available;
-                      if (!slot.available) {
-                        return (
-                          <button
-                            key={slot.time}
-                            type="button"
-                            disabled
-                            className="py-2.5 rounded-md border border-outline-variant bg-surface-container-low text-on-surface-muted line-through font-body text-label-md cursor-not-allowed"
-                          >
-                            {slot.time}
-                          </button>
-                        );
-                      }
+                  {!loadingSlots && horarios.length === 0 ? (
+                    <p className="font-body text-body-sm text-on-surface-muted py-2">
+                      Nenhum horário disponível para este dia. Selecione outra data no calendário.
+                    </p>
+                  ) : (
+                    <>
+                      {/* Grid mobile (3 colunas) */}
+                      <div className="grid grid-cols-3 gap-gutter-sm tabular-nums md:hidden">
+                        {horarios.slice(0, 6).map((slot) => {
+                          const isSelected = slot.time === selectedTime && slot.available;
+                          if (!slot.available) {
+                            return (
+                              <button
+                                key={slot.time}
+                                type="button"
+                                disabled
+                                className="py-2.5 rounded-md border border-outline-variant bg-surface-container-low text-on-surface-muted line-through font-body text-label-md cursor-not-allowed"
+                              >
+                                {slot.time}
+                              </button>
+                            );
+                          }
 
-                      return (
-                        <button
-                          key={slot.time}
-                          type="button"
-                          aria-pressed={isSelected}
-                          onClick={() => setSelectedTime(slot.time)}
-                          className={`py-2.5 rounded-md border font-body text-label-md transition-colors duration-state-change ease-state-change ${
-                            isSelected
-                              ? 'border-primary bg-primary text-on-primary shadow-sm'
-                              : 'border-outline-variant bg-surface text-on-surface'
-                          }`}
-                        >
-                          {slot.time}
-                        </button>
-                      );
-                    })}
-                  </div>
+                          return (
+                            <button
+                              key={slot.time}
+                              type="button"
+                              aria-pressed={isSelected}
+                              onClick={() => setSelectedTime(slot.time)}
+                              className={`py-2.5 rounded-md border font-body text-label-md transition-colors duration-state-change ease-state-change ${
+                                isSelected
+                                  ? 'border-primary bg-primary text-on-primary shadow-sm'
+                                  : 'border-outline-variant bg-surface text-on-surface'
+                              }`}
+                            >
+                              {slot.time}
+                            </button>
+                          );
+                        })}
+                      </div>
 
-                  {/* Grid desktop (2 colunas) */}
-                  <div className="hidden md:grid grid-cols-2 gap-gutter-sm tabular-nums pt-gutter-xs">
-                    {horarios.map((slot) => {
-                      const isSelected = slot.time === selectedTime && slot.available;
-                      if (!slot.available) {
-                        return (
-                          <button
-                            key={slot.time}
-                            type="button"
-                            disabled
-                            className="py-3 px-gutter-md rounded-md border border-outline-variant bg-surface-container-low text-on-surface-muted line-through font-body text-label-lg cursor-not-allowed"
-                          >
-                            {slot.time}
-                          </button>
-                        );
-                      }
+                      {/* Grid desktop (2 colunas) */}
+                      <div className="hidden md:grid grid-cols-2 gap-gutter-sm tabular-nums pt-gutter-xs">
+                        {horarios.map((slot) => {
+                          const isSelected = slot.time === selectedTime && slot.available;
+                          if (!slot.available) {
+                            return (
+                              <button
+                                key={slot.time}
+                                type="button"
+                                disabled
+                                className="py-3 px-gutter-md rounded-md border border-outline-variant bg-surface-container-low text-on-surface-muted line-through font-body text-label-lg cursor-not-allowed"
+                              >
+                                {slot.time}
+                              </button>
+                            );
+                          }
 
-                      return (
-                        <button
-                          key={slot.time}
-                          type="button"
-                          aria-pressed={isSelected}
-                          onClick={() => setSelectedTime(slot.time)}
-                          className={`py-3 px-gutter-md rounded-md border font-body text-label-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-state-change ease-state-change ${
-                            isSelected
-                              ? 'border-primary bg-primary text-on-primary shadow-sm'
-                              : 'border-outline-variant bg-surface text-on-surface hover:bg-surface-container-low'
-                          }`}
-                        >
-                          {slot.time}
-                        </button>
-                      );
-                    })}
-                  </div>
+                          return (
+                            <button
+                              key={slot.time}
+                              type="button"
+                              aria-pressed={isSelected}
+                              onClick={() => setSelectedTime(slot.time)}
+                              className={`py-3 px-gutter-md rounded-md border font-body text-label-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-state-change ease-state-change ${
+                                isSelected
+                                  ? 'border-primary bg-primary text-on-primary shadow-sm'
+                                  : 'border-outline-variant bg-surface text-on-surface hover:bg-surface-container-low'
+                              }`}
+                            >
+                              {slot.time}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
             </section>
@@ -702,7 +750,7 @@ export default function AgendarHorario({
                 <div className="flex items-center justify-between gap-gutter-sm font-body text-body-sm text-on-surface-muted md:hidden">
                   <span>{servico?.nome} • {profissional?.nome}</span>
                   <span className="font-body text-label-sm tabular-nums text-on-surface shrink-0">
-                    {selectedDay} dez, {selectedTime}
+                    {selectedDay} dez{selectedTime ? `, ${selectedTime}` : ''}
                   </span>
                 </div>
 
@@ -738,7 +786,7 @@ export default function AgendarHorario({
                     <div className="flex flex-col">
                       <span className="font-body text-label-sm text-on-surface-muted">Data e horário</span>
                       <span className="font-body text-label-md text-on-surface tabular-nums">
-                        {selectedDay} dez, 2026 às {selectedTime}
+                        {selectedDay} dez, 2026{selectedTime ? ` às ${selectedTime}` : ''}
                       </span>
                     </div>
                   </div>
@@ -758,11 +806,17 @@ export default function AgendarHorario({
                 <footer>
                   <button
                     type="button"
-                    disabled={submitting || loadingSlots}
+                    disabled={submitting || loadingSlots || !selectedTime}
                     onClick={handleContinuar}
                     className="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 md:py-3.5 rounded-full bg-primary text-on-primary font-body text-label-lg shadow-sm hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-state-change ease-state-change disabled:opacity-60 disabled:cursor-not-allowed"
                   >
-                    <span>{submitting ? 'Confirmando...' : 'Continuar'}</span>
+                    <span>
+                      {submitting
+                        ? 'Confirmando...'
+                        : agendamentoRemarcar
+                        ? 'Confirmar remarcação'
+                        : 'Continuar'}
+                    </span>
                     <span className="material-symbols-outlined text-title-lg" aria-hidden="true">arrow_forward</span>
                   </button>
                 </footer>

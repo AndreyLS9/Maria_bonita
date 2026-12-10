@@ -1,29 +1,20 @@
 import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { AuthProvider, useAuth } from './contexts/AuthContext.jsx';
 import Home from './pages/Home.jsx';
 import Auth from './pages/Auth.jsx';
 import AgendarHorario from './pages/AgendarHorario.jsx';
 import MeusAgendamentos from './pages/MeusAgendamentos.jsx';
 import PainelAdmin from './pages/PainelAdmin.jsx';
 
-function lerUsuarioSalvo() {
-  try {
-    const bruto = localStorage.getItem('usuario');
-    return bruto ? JSON.parse(bruto) : null;
-  } catch {
-    return null;
-  }
-}
-
 function normalizarRota(pathname) {
   if (!pathname || pathname === '/') return '/';
   return pathname.replace(/\/+$/, '') || '/';
 }
 
-function App() {
+function RoteadorApp() {
+  const { token, usuario, aplicarSessao } = useAuth();
   const [rota, setRota] = useState(() => normalizarRota(window.location.pathname));
-  const [token, setToken] = useState(() => localStorage.getItem('token') || '');
-  const [usuario, setUsuario] = useState(() => lerUsuarioSalvo());
   const [contextoNavegacao, setContextoNavegacao] = useState(null);
 
   useEffect(() => {
@@ -62,12 +53,17 @@ function App() {
     }
   }, []);
 
-  const handleAuthSuccess = useCallback((dados) => {
-    const novoToken = dados?.token || localStorage.getItem('token') || '';
-    const novoUsuario = dados?.usuario || lerUsuarioSalvo();
-    setToken(novoToken);
-    setUsuario(novoUsuario);
-  }, []);
+  const handleAuthSuccess = useCallback(
+    (dados) => {
+      if (dados?.token || dados?.usuario) {
+        aplicarSessao(
+          dados?.token ?? token ?? '',
+          dados?.usuario ?? usuario ?? null
+        );
+      }
+    },
+    [aplicarSessao, token, usuario]
+  );
 
   const handleRemarcar = useCallback(
     (agendamento) => {
@@ -77,7 +73,7 @@ function App() {
   );
 
   const handleConfirmSchedule = useCallback((payload) => {
-    setContextoNavegacao((prev) => ({ ...prev, ultimoAgendamento: payload }));
+    setContextoNavegacao((prev) => ({ ...(prev || {}), ultimoAgendamento: payload }));
   }, []);
 
   const rotaAtual = rota === '/login' || rota === '/cadastro' ? '/auth' : rota;
@@ -130,6 +126,14 @@ function App() {
         />
       );
   }
+}
+
+function App() {
+  return (
+    <AuthProvider>
+      <RoteadorApp />
+    </AuthProvider>
+  );
 }
 
 createRoot(document.getElementById('root')).render(

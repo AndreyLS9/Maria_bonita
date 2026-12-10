@@ -17,7 +17,22 @@ function formatarCep(valor) {
   return `${digitos.slice(0, 5)}-${digitos.slice(5)}`;
 }
 
-export default function Auth({ onNavigate, onAuthSuccess, token: tokenProp, initialTab = 'entrar' }) {
+export default function Auth({
+  onNavigate,
+  onAuthSuccess,
+  token: tokenProp,
+  initialTab = 'entrar',
+}) {
+  const {
+    token: tokenContexto,
+    isAuthenticated,
+    isAdmin,
+    login: loginContexto,
+    registrar: registrarContexto,
+  } = useAuth();
+
+  const tokenAtivo = tokenProp || tokenContexto;
+
   const [abaAtiva, setAbaAtiva] = useState(initialTab === 'criar' ? 'criar' : 'entrar');
   const [menuAberto, setMenuAberto] = useState(false);
 
@@ -43,13 +58,26 @@ export default function Auth({ onNavigate, onAuthSuccess, token: tokenProp, init
   const [erro, setErro] = useState('');
   const [sucesso, setSucesso] = useState('');
 
-  const { aplicarSessao, login: loginContexto, registrar: registrarContexto } = useAuth();
+  useEffect(() => {
+    setAbaAtiva(initialTab === 'criar' ? 'criar' : 'entrar');
+  }, [initialTab]);
+
+  useEffect(() => {
+    if (!tokenAtivo || !isAuthenticated || loading || sucesso) return;
+    if (typeof onNavigate === 'function') {
+      onNavigate(isAdmin ? '/admin' : '/agendar');
+    }
+  }, [tokenAtivo, isAuthenticated, isAdmin, loading, sucesso, onNavigate]);
 
   useEffect(() => {
     const digitos = cadCep.replace(/\D/g, '');
     if (digitos.length === 0) {
       setCepStatus('idle');
       setCepMensagem('');
+      setCadRua('');
+      setCadBairro('');
+      setCadCidade('');
+      setCadUf('');
       return;
     }
     if (digitos.length < 8) {
@@ -59,10 +87,9 @@ export default function Auth({ onNavigate, onAuthSuccess, token: tokenProp, init
     }
 
     let ativo = true;
-
-    async function consultarCep() {
+    const timer = setTimeout(async () => {
       setCepStatus('loading');
-      setCepMensagem('A buscar morada...');
+      setCepMensagem('Buscando endereço...');
 
       try {
         const dados = await clientesApi.buscarCep(digitos);
@@ -73,18 +100,21 @@ export default function Auth({ onNavigate, onAuthSuccess, token: tokenProp, init
         setCadCidade(dados.cidade || dados.localidade || '');
         setCadUf((dados.uf || '').toUpperCase());
         setCepStatus('success');
-        setCepMensagem('Morada preenchida');
+        setCepMensagem('Endereço preenchido');
       } catch (err) {
         if (!ativo) return;
+        setCadRua('');
+        setCadBairro('');
+        setCadCidade('');
+        setCadUf('');
         setCepStatus('error');
         setCepMensagem(err?.message || 'Não foi possível buscar o CEP');
       }
-    }
-
-    consultarCep();
+    }, 300);
 
     return () => {
       ativo = false;
+      clearTimeout(timer);
     };
   }, [cadCep]);
 
@@ -102,14 +132,12 @@ export default function Auth({ onNavigate, onAuthSuccess, token: tokenProp, init
   }
 
   function concluirAutenticacao(dados, destinoPadrao = '/agendar') {
-    if (dados?.token || dados?.usuario) {
-      aplicarSessao(dados?.token || '', dados?.usuario || null);
-    }
     if (typeof onAuthSuccess === 'function') {
       onAuthSuccess(dados);
     }
     if (typeof onNavigate === 'function') {
-      const destino = dados?.usuario?.perfil === 'ADMIN' ? '/admin' : destinoPadrao;
+      const perfil = String(dados?.usuario?.perfil || '').toUpperCase();
+      const destino = perfil === 'ADMIN' ? '/admin' : destinoPadrao;
       onNavigate(destino);
     }
   }
@@ -119,8 +147,8 @@ export default function Auth({ onNavigate, onAuthSuccess, token: tokenProp, init
     setErro('');
     setSucesso('');
 
-    if (!loginEmail.trim() || !loginSenha.trim()) {
-      setErro('Informe o seu e-mail e a sua palavra-passe para entrar.');
+    if (!loginEmail.trim() || !loginSenha) {
+      setErro('Informe seu e-mail e sua senha para entrar.');
       return;
     }
 
@@ -131,10 +159,10 @@ export default function Auth({ onNavigate, onAuthSuccess, token: tokenProp, init
         senha: loginSenha,
       });
 
-      setSucesso('Login efetuado com sucesso! A redirecionar...');
+      setSucesso('Login realizado com sucesso! Redirecionando...');
       concluirAutenticacao(dados, '/agendar');
     } catch (err) {
-      setErro(err?.message || 'E-mail ou palavra-passe incorretos. Confira os dados e tente novamente.');
+      setErro(err?.message || 'E-mail ou senha incorretos. Confira os dados e tente novamente.');
     } finally {
       setLoading(false);
     }
@@ -146,11 +174,11 @@ export default function Auth({ onNavigate, onAuthSuccess, token: tokenProp, init
     setSucesso('');
 
     if (!cadNome.trim() || !cadEmail.trim() || !cadSenha) {
-      setErro('Preencha nome completo, e-mail e palavra-passe para criar a sua conta.');
+      setErro('Preencha nome completo, e-mail e senha para criar sua conta.');
       return;
     }
     if (cadSenha.length < 6) {
-      setErro('A palavra-passe deve ter pelo menos 6 caracteres.');
+      setErro('A senha deve ter pelo menos 6 caracteres.');
       return;
     }
 
@@ -168,7 +196,7 @@ export default function Auth({ onNavigate, onAuthSuccess, token: tokenProp, init
         uf: cadUf.trim() || null,
       });
 
-      setSucesso('Conta criada com sucesso! A redirecionar...');
+      setSucesso('Conta criada com sucesso! Redirecionando...');
       concluirAutenticacao(dados, '/agendar');
     } catch (err) {
       setErro(err?.message || 'Não foi possível criar a conta. Verifique os dados informados.');
@@ -513,7 +541,7 @@ export default function Auth({ onNavigate, onAuthSuccess, token: tokenProp, init
                         type="tel"
                         value={cadTelefone}
                         onChange={(e) => setCadTelefone(e.target.value)}
-                        placeholder="(11) 98765-4321"
+                        placeholder="(51) 98765-4321"
                         disabled={loading}
                         className="w-full rounded-md border border-outline bg-surface px-gutter-md py-2.5 font-body text-body-md text-on-surface placeholder:text-on-surface-muted tabular-nums focus:border-primary focus:ring-1 focus:ring-primary"
                       />
@@ -530,7 +558,7 @@ export default function Auth({ onNavigate, onAuthSuccess, token: tokenProp, init
                         type={mostrarSenhaCad ? 'text' : 'password'}
                         value={cadSenha}
                         onChange={(e) => setCadSenha(e.target.value)}
-                        placeholder="Mínimo de 8 caracteres"
+                        placeholder="Mínimo de 6 caracteres"
                         disabled={loading}
                         className="w-full rounded-md border border-outline bg-surface px-gutter-md py-2.5 md:pr-11 font-body text-body-md text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:ring-1 focus:ring-primary"
                       />

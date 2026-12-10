@@ -123,6 +123,12 @@ function formatarPreco(valor) {
   });
 }
 
+function extrairLista(dados, chave) {
+  if (Array.isArray(dados)) return dados;
+  if (chave && Array.isArray(dados?.[chave])) return dados[chave];
+  return null;
+}
+
 export default function Home({ onNavigate, token: tokenProp }) {
   const { token: tokenContexto, usuario, isAuthenticated, isAdmin, logout } = useAuth();
   const token = tokenProp || tokenContexto;
@@ -152,13 +158,14 @@ export default function Home({ onNavigate, token: tokenProp }) {
 
         if (!ativo) return;
 
-        if (Array.isArray(dadosServicos) && dadosServicos.length > 0) {
+        const listaServicos = extrairLista(dadosServicos, 'servicos');
+        if (listaServicos && listaServicos.length > 0) {
           setServicos(
-            dadosServicos.map((item, index) => ({
+            listaServicos.map((item, index) => ({
               id: item.id,
               nome: item.nome,
               descricao: item.descricao || SERVICOS_INICIAIS[index % SERVICOS_INICIAIS.length].descricao,
-              duracaoMin: item.duracaoMin ?? 45,
+              duracaoMin: item.duracaoMin ?? item.duracao_min ?? 45,
               preco: item.preco ?? 0,
               icone: SERVICOS_INICIAIS[index % SERVICOS_INICIAIS.length].icone,
               imagem: item.imagem || SERVICOS_INICIAIS[index % SERVICOS_INICIAIS.length].imagem,
@@ -166,9 +173,10 @@ export default function Home({ onNavigate, token: tokenProp }) {
           );
         }
 
-        if (Array.isArray(dadosProfissionais) && dadosProfissionais.length > 0) {
+        const listaProfissionais = extrairLista(dadosProfissionais, 'profissionais');
+        if (listaProfissionais && listaProfissionais.length > 0) {
           setProfissionais(
-            dadosProfissionais.map((item, index) => ({
+            listaProfissionais.map((item, index) => ({
               id: item.id,
               nome: item.nome,
               especialidade: item.especialidade || 'Especialista Studio Maria Bonita',
@@ -179,7 +187,7 @@ export default function Home({ onNavigate, token: tokenProp }) {
         }
       } catch {
         if (!ativo) return;
-        setErro('A apresentar catálogo de referência — verifique a ligação à API para dados em tempo real.');
+        setErro('Exibindo catálogo de referência — conecte à API para dados em tempo real.');
       } finally {
         if (ativo) setLoading(false);
       }
@@ -211,6 +219,8 @@ export default function Home({ onNavigate, token: tokenProp }) {
   }
 
   const maxServicoSlide = Math.max(0, servicos.length - 1);
+  const maxDepoimentoDesktop = Math.max(0, DEPOIMENTOS.length - 3);
+  const maxDepoimentoMobile = Math.max(0, DEPOIMENTOS.length - 1);
 
   return (
     <div className="min-h-screen flex flex-col bg-surface text-on-surface font-body antialiased selection:bg-primary-container selection:text-on-primary-container">
@@ -249,7 +259,14 @@ export default function Home({ onNavigate, token: tokenProp }) {
             <a href="#profissionais" className="font-body text-label-lg text-on-surface-muted hover:text-on-surface transition-colors duration-state-change ease-state-change">
               Profissionais
             </a>
-            <a href="#agendamentos" onClick={(e) => { e.preventDefault(); irPara('/meus-agendamentos'); }} className="font-body text-label-lg text-on-surface-muted hover:text-on-surface transition-colors duration-state-change ease-state-change">
+            <a
+              href="#agendamentos"
+              onClick={(e) => {
+                e.preventDefault();
+                irPara('/meus-agendamentos');
+              }}
+              className="font-body text-label-lg text-on-surface-muted hover:text-on-surface transition-colors duration-state-change ease-state-change"
+            >
               Meus agendamentos
             </a>
           </nav>
@@ -278,7 +295,7 @@ export default function Home({ onNavigate, token: tokenProp }) {
             ) : (
               <button
                 type="button"
-                onClick={() => irPara('/login')}
+                onClick={() => irPara('/auth')}
                 className="hidden md:inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-2.5 rounded-full bg-surface-container-high text-on-surface border border-outline font-body text-label-lg hover:bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-state-change ease-state-change"
               >
                 <span>Entrar</span>
@@ -323,7 +340,14 @@ export default function Home({ onNavigate, token: tokenProp }) {
                 <a href="#profissionais" onClick={() => irPara('#profissionais')} className="px-gutter-md py-3 rounded-md font-body text-label-lg text-on-surface-muted hover:bg-surface-container-low hover:text-on-surface transition-colors duration-state-change ease-state-change">
                   Profissionais
                 </a>
-                <a href="#agendamentos" onClick={(e) => { e.preventDefault(); irPara('/meus-agendamentos'); }} className="px-gutter-md py-3 rounded-md font-body text-label-lg text-on-surface-muted hover:bg-surface-container-low hover:text-on-surface transition-colors duration-state-change ease-state-change">
+                <a
+                  href="#agendamentos"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    irPara('/meus-agendamentos');
+                  }}
+                  className="px-gutter-md py-3 rounded-md font-body text-label-lg text-on-surface-muted hover:bg-surface-container-low hover:text-on-surface transition-colors duration-state-change ease-state-change"
+                >
                   Meus agendamentos
                 </a>
               </div>
@@ -336,13 +360,32 @@ export default function Home({ onNavigate, token: tokenProp }) {
               >
                 <span>Agendar horário</span>
               </button>
-              <button
-                type="button"
-                onClick={() => irPara('/login')}
-                className="w-full inline-flex items-center justify-center px-gutter-lg py-3 rounded-full bg-surface-container-high text-on-surface border border-outline font-body text-label-lg hover:bg-surface-container-low transition-colors duration-state-change ease-state-change"
-              >
-                <span>Entrar</span>
-              </button>
+              {isAuthenticated ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => irPara(isAdmin ? '/admin' : '/meus-agendamentos')}
+                    className="w-full inline-flex items-center justify-center px-gutter-lg py-3 rounded-full bg-surface-container-high text-on-surface border border-outline font-body text-label-lg hover:bg-surface-container-low transition-colors duration-state-change ease-state-change"
+                  >
+                    <span>{isAdmin ? 'Painel Admin' : 'Meus agendamentos'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={sairDaConta}
+                    className="w-full inline-flex items-center justify-center px-gutter-lg py-2.5 rounded-full text-on-surface-muted hover:text-on-surface font-body text-label-md transition-colors duration-state-change ease-state-change"
+                  >
+                    <span>Sair</span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => irPara('/auth')}
+                  className="w-full inline-flex items-center justify-center px-gutter-lg py-3 rounded-full bg-surface-container-high text-on-surface border border-outline font-body text-label-lg hover:bg-surface-container-low transition-colors duration-state-change ease-state-change"
+                >
+                  <span>Entrar</span>
+                </button>
+              )}
             </div>
           </nav>
         </div>
@@ -632,22 +675,27 @@ export default function Home({ onNavigate, token: tokenProp }) {
                 </p>
               </div>
 
-              <div className="hidden md:flex items-center gap-gutter-sm shrink-0">
+              <div className="flex items-center gap-gutter-sm shrink-0">
                 <button
                   type="button"
                   onClick={() => setDepoimentoSlide((prev) => Math.max(0, prev - 1))}
                   disabled={depoimentoSlide === 0}
                   aria-label="Depoimento anterior"
-                  className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-surface-container-high text-on-surface border border-outline-variant hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-state-change ease-state-change disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="inline-flex items-center justify-center w-10 h-10 md:w-11 md:h-11 rounded-full bg-surface-container-high text-on-surface border border-outline-variant hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-state-change ease-state-change disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <span className="material-symbols-outlined text-title-lg" aria-hidden="true">chevron_left</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setDepoimentoSlide((prev) => Math.min(2, prev + 1))}
-                  disabled={depoimentoSlide >= 2}
+                  onClick={() =>
+                    setDepoimentoSlide((prev) => {
+                      const limite = typeof window !== 'undefined' && window.innerWidth < 768 ? maxDepoimentoMobile : maxDepoimentoDesktop;
+                      return Math.min(limite, prev + 1);
+                    })
+                  }
+                  disabled={depoimentoSlide >= maxDepoimentoMobile}
                   aria-label="Próximo depoimento"
-                  className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-surface-container-high text-on-surface border border-outline-variant hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-state-change ease-state-change disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="inline-flex items-center justify-center w-10 h-10 md:w-11 md:h-11 rounded-full bg-surface-container-high text-on-surface border border-outline-variant hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-state-change ease-state-change disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <span className="material-symbols-outlined text-title-lg" aria-hidden="true">chevron_right</span>
                 </button>
@@ -655,36 +703,41 @@ export default function Home({ onNavigate, token: tokenProp }) {
             </div>
 
             <div className="md:hidden">
-              <article className="bg-surface-container-high border border-outline-variant rounded-lg p-gutter-lg shadow-[0_10px_30px_-10px_rgba(35,9,3,0.06)] flex flex-col gap-gutter-md">
-                <div className="flex items-center gap-gutter-xs text-accent" aria-label="Avaliação 5 de 5 estrelas">
-                  {[0, 1, 2, 3, 4].map((estrela) => (
-                    <span
-                      key={estrela}
-                      className="material-symbols-outlined text-title-lg"
-                      style={{ fontVariationSettings: "'FILL' 1" }}
-                      aria-hidden="true"
-                    >
-                      star
-                    </span>
-                  ))}
-                </div>
-                <p className="font-body text-body-md text-on-surface text-pretty">{DEPOIMENTOS[0].texto}</p>
-                <div className="flex items-center gap-gutter-sm pt-gutter-sm border-t border-outline-variant">
-                  <div className="w-10 h-10 rounded-full bg-surface-container text-on-primary-container flex items-center justify-center shrink-0">
-                    <span className="font-body text-label-md">{DEPOIMENTOS[0].iniciais}</span>
-                  </div>
-                  <div>
-                    <p className="font-body text-label-md text-on-surface">{DEPOIMENTOS[0].nome}</p>
-                    <p className="font-body text-body-sm text-on-surface-muted">{DEPOIMENTOS[0].servico}</p>
-                  </div>
-                </div>
-              </article>
+              {(() => {
+                const atual = DEPOIMENTOS[Math.min(depoimentoSlide, maxDepoimentoMobile)];
+                return (
+                  <article className="bg-surface-container-high border border-outline-variant rounded-lg p-gutter-lg shadow-[0_10px_30px_-10px_rgba(35,9,3,0.06)] flex flex-col gap-gutter-md">
+                    <div className="flex items-center gap-gutter-xs text-accent" aria-label="Avaliação 5 de 5 estrelas">
+                      {[0, 1, 2, 3, 4].map((estrela) => (
+                        <span
+                          key={estrela}
+                          className="material-symbols-outlined text-title-lg"
+                          style={{ fontVariationSettings: "'FILL' 1" }}
+                          aria-hidden="true"
+                        >
+                          star
+                        </span>
+                      ))}
+                    </div>
+                    <p className="font-body text-body-md text-on-surface text-pretty">{atual.texto}</p>
+                    <div className="flex items-center gap-gutter-sm pt-gutter-sm border-t border-outline-variant">
+                      <div className="w-10 h-10 rounded-full bg-surface-container text-on-primary-container flex items-center justify-center shrink-0">
+                        <span className="font-body text-label-md">{atual.iniciais}</span>
+                      </div>
+                      <div>
+                        <p className="font-body text-label-md text-on-surface">{atual.nome}</p>
+                        <p className="font-body text-body-sm text-on-surface-muted">{atual.servico}</p>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })()}
             </div>
 
             <div className="hidden md:block overflow-hidden">
               <div
                 className="flex gap-gutter-lg transition-transform duration-surface-enter ease-surface-enter"
-                style={{ transform: `translateX(-${depoimentoSlide * 100}%)` }}
+                style={{ transform: `translateX(-${Math.min(depoimentoSlide, maxDepoimentoDesktop) * 100}%)` }}
               >
                 {DEPOIMENTOS.map((item) => (
                   <article
@@ -721,8 +774,8 @@ export default function Home({ onNavigate, token: tokenProp }) {
             </div>
 
             <div className="hidden md:flex items-center justify-center gap-gutter-sm" role="tablist" aria-label="Selecionar depoimento">
-              {[0, 1, 2].map((idx) => {
-                const ativo = idx === depoimentoSlide;
+              {Array.from({ length: maxDepoimentoDesktop + 1 }, (_, idx) => {
+                const ativo = idx === Math.min(depoimentoSlide, maxDepoimentoDesktop);
                 return (
                   <button
                     key={idx}
@@ -806,7 +859,9 @@ export default function Home({ onNavigate, token: tokenProp }) {
               <p className="font-body text-body-sm text-on-surface-muted tabular-nums">(11) 98765-4321</p>
               <div className="flex flex-wrap items-center gap-gutter-sm pt-gutter-xs">
                 <a
-                  href="#instagram"
+                  href="https://instagram.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
                   aria-label="Instagram do Studio Maria Bonita"
                   className="inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-full bg-surface-container-low border border-outline-variant font-body text-label-sm text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change"
                 >
@@ -814,7 +869,9 @@ export default function Home({ onNavigate, token: tokenProp }) {
                   <span>Instagram</span>
                 </a>
                 <a
-                  href="#whatsapp"
+                  href="https://wa.me/5511987654321"
+                  target="_blank"
+                  rel="noopener noreferrer"
                   aria-label="WhatsApp do Studio Maria Bonita"
                   className="inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-full bg-surface-container-low border border-outline-variant font-body text-label-sm text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change"
                 >

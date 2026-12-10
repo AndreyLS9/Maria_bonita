@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { agendamentosApi, clientesApi, profissionaisApi, servicosApi } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -23,7 +23,7 @@ const IMG_CORTE =
 const IMG_MANICURE =
   'https://lh3.googleusercontent.com/aida/ALJJyrChTjDQr46BYSUYPD-QUCyWDgdinuTWh-Zei2O73kmz6XXhUfTnVApqAN6WPVUWat9o92LmdpI_Bj2VdCrAoPFo79hZ_YKjgUnKf23VRF_alHcPyupmgqofA8bZ5GFMKzu3YTCfkhOslfyPBX5NfShQpOcCcLNhJZ8s64CK95JIkhcbXlOAT05i7IMZ8IC_U5N4BJDry0zt7_GioYe_Jj_GTbE7AjSRbS70nW0z0ZRVNWQnZKGw2D8mLO2g';
 
-const DADOS_INICIAIS = {
+const DADOS_EXEMPLO = {
   agenda: [
     { id: 1, cliente: 'Camila Ferreira', servico: 'Design de Sobrancelhas', profissional: 'Maria Clara', dataHora: '09 dez, 09:30', status: 'PENDENTE' },
     { id: 2, cliente: 'Juliana Mendes', servico: 'Corte Feminino', profissional: 'Beatriz Oliveira', dataHora: '09 dez, 11:00', status: 'CONFIRMADO' },
@@ -32,10 +32,10 @@ const DADOS_INICIAIS = {
     { id: 5, cliente: 'Patrícia Santos', servico: 'Design de Sobrancelhas', profissional: 'Maria Clara', dataHora: '09 dez, 17:00', status: 'CONFIRMADO' },
   ],
   servicos: [
-    { id: 1, nome: 'Design de Sobrancelhas', categoria: 'Olhar', duracao: '45 min', valor: 'R$ 85', status: 'ATIVO', imagem: IMG_SOBRANCELHAS },
-    { id: 2, nome: 'Lash Design', categoria: 'Olhar', duracao: '1h 30min', valor: 'R$ 180', status: 'ATIVO', imagem: IMG_LASH },
-    { id: 3, nome: 'Manicure', categoria: 'Unhas', duracao: '50 min', valor: 'R$ 70', status: 'ATIVO', imagem: IMG_MANICURE },
-    { id: 4, nome: 'Corte Feminino', categoria: 'Cabelo', duracao: '1h 15min', valor: 'R$ 190', status: 'ATIVO', imagem: IMG_CORTE },
+    { id: 1, nome: 'Design de Sobrancelhas', categoria: 'Olhar', duracaoMin: 45, preco: 85, duracao: '45 min', valor: 'R$ 85', status: 'ATIVO', imagem: IMG_SOBRANCELHAS },
+    { id: 2, nome: 'Lash Design', categoria: 'Olhar', duracaoMin: 90, preco: 180, duracao: '1h 30min', valor: 'R$ 180', status: 'ATIVO', imagem: IMG_LASH },
+    { id: 3, nome: 'Manicure', categoria: 'Unhas', duracaoMin: 50, preco: 70, duracao: '50 min', valor: 'R$ 70', status: 'ATIVO', imagem: IMG_MANICURE },
+    { id: 4, nome: 'Corte Feminino', categoria: 'Cabelo', duracaoMin: 75, preco: 190, duracao: '1h 15min', valor: 'R$ 190', status: 'ATIVO', imagem: IMG_CORTE },
   ],
   profissionais: [
     {
@@ -46,6 +46,7 @@ const DADOS_INICIAIS = {
       especialidades: ['Design de Sobrancelhas', 'Lash Design'],
       horario: 'Ter–Sáb • 09:00 às 19:00',
       atendimentosSemana: '21 atendimentos/semana',
+      atendimentosNum: 21,
       status: 'DISPONIVEL',
       avatar: ADMIN_AVATAR_URL,
     },
@@ -57,6 +58,7 @@ const DADOS_INICIAIS = {
       especialidades: ['Corte Feminino', 'Manicure'],
       horario: 'Ter–Sáb • 09:00 às 19:00',
       atendimentosSemana: '17 atendimentos/semana',
+      atendimentosNum: 17,
       status: 'DISPONIVEL',
       avatar: BEATRIZ_AVATAR_URL,
     },
@@ -71,10 +73,18 @@ const DADOS_INICIAIS = {
 };
 
 function BadgeAgenda({ status }) {
-  if (String(status).toUpperCase() === 'CONFIRMADO') {
+  const statusUpper = String(status || 'PENDENTE').toUpperCase();
+  if (statusUpper === 'CONFIRMADO') {
     return (
       <span className="inline-flex items-center px-gutter-sm py-0.5 md:py-1 rounded-full bg-success text-on-success font-body text-label-sm shrink-0">
         Confirmado
+      </span>
+    );
+  }
+  if (statusUpper === 'CANCELADO') {
+    return (
+      <span className="inline-flex items-center px-gutter-sm py-0.5 md:py-1 rounded-full bg-primary-container text-on-primary-container font-body text-label-sm shrink-0">
+        Cancelado
       </span>
     );
   }
@@ -101,9 +111,11 @@ function BadgeCliente({ status }) {
 }
 
 function formatarDuracaoAdmin(minutos) {
-  if (!minutos || minutos < 60) return `${minutos || 45} min`;
-  const horas = Math.floor(minutos / 60);
-  const resto = minutos % 60;
+  const num = Number(minutos);
+  if (!num || Number.isNaN(num)) return '45 min';
+  if (num < 60) return `${num} min`;
+  const horas = Math.floor(num / 60);
+  const resto = num % 60;
   return resto > 0 ? `${horas}h ${resto}min` : `${horas}h`;
 }
 
@@ -140,26 +152,37 @@ function normalizarItemAgenda(item) {
 }
 
 function normalizarItemServico(item, index = 0) {
-  const fallback = DADOS_INICIAIS.servicos[index % DADOS_INICIAIS.servicos.length];
+  const fallback = DADOS_EXEMPLO.servicos[index % DADOS_EXEMPLO.servicos.length];
+  const duracaoMin = Number(item.duracaoMin ?? item.duracao_min ?? fallback.duracaoMin) || 45;
+  const precoNum = Number(item.preco ?? fallback.preco) || 0;
+
   return {
     ...item,
     id: item.id,
     nome: item.nome,
     categoria: item.categoria || fallback.categoria,
-    duracao: item.duracao || formatarDuracaoAdmin(item.duracaoMin),
-    valor: item.valor || formatarMoedaAdmin(item.preco),
+    duracaoMin,
+    preco: precoNum,
+    duracao: item.duracao || formatarDuracaoAdmin(duracaoMin),
+    valor: item.valor || formatarMoedaAdmin(precoNum),
     status: item.status || (item.ativo === false ? 'INATIVO' : 'ATIVO'),
     imagem: item.imagem || fallback.imagem,
   };
 }
 
 function normalizarItemProfissional(item, index = 0) {
-  const fallback = DADOS_INICIAIS.profissionais[index % DADOS_INICIAIS.profissionais.length];
+  const fallback = DADOS_EXEMPLO.profissionais[index % DADOS_EXEMPLO.profissionais.length];
   const especialidadesLista = Array.isArray(item.especialidades)
     ? item.especialidades
     : Array.isArray(item.servicos)
     ? item.servicos.map((s) => s.nome).filter(Boolean)
     : fallback.especialidades;
+  const atendimentosNum =
+    typeof item.atendimentosNum === 'number'
+      ? item.atendimentosNum
+      : typeof item.atendimentosSemana === 'number'
+      ? item.atendimentosSemana
+      : fallback.atendimentosNum;
 
   return {
     ...item,
@@ -169,14 +192,20 @@ function normalizarItemProfissional(item, index = 0) {
     cargoMobile: item.cargoMobile || item.especialidade || fallback.cargoMobile,
     especialidades: especialidadesLista.length ? especialidadesLista : fallback.especialidades,
     horario: item.horario || fallback.horario,
-    atendimentosSemana: item.atendimentosSemana || fallback.atendimentosSemana,
+    atendimentosNum,
+    atendimentosSemana:
+      typeof item.atendimentosSemana === 'string'
+        ? item.atendimentosSemana
+        : `${atendimentosNum} atendimentos/semana`,
     status: item.status || (item.ativo === false ? 'INDISPONIVEL' : 'DISPONIVEL'),
     avatar: item.avatar || item.foto || fallback.avatar,
   };
 }
 
 function normalizarItemCliente(item, index = 0) {
-  const fallback = DADOS_INICIAIS.clientes[index % DADOS_INICIAIS.clientes.length];
+  const fallback = DADOS_EXEMPLO.clientes[index % DADOS_EXEMPLO.clientes.length];
+  const visitas = typeof item.visitas === 'number' ? item.visitas : 1;
+
   return {
     ...item,
     id: item.id,
@@ -185,72 +214,128 @@ function normalizarItemCliente(item, index = 0) {
     telefone: item.telefone || '(11) 99999-9999',
     ultimaVisita: item.ultimaVisita || fallback.ultimaVisita,
     ultimaVisitaMobile: item.ultimaVisitaMobile || fallback.ultimaVisitaMobile,
-    visitas: typeof item.visitas === 'number' ? item.visitas : 1,
-    status: item.status || 'NOVA',
+    visitas,
+    status: item.status || (visitas > 1 ? 'RECORRENTE' : 'NOVA'),
   };
 }
 
-export default function PainelAdmin({ onNavigate, token: tokenProp }) {
-  const { token: tokenContexto } = useAuth();
+export default function PainelAdmin({
+  onNavigate,
+  token: tokenProp,
+  usuario: usuarioProp,
+}) {
+  const {
+    token: tokenContexto,
+    usuario: usuarioContexto,
+    isAdmin,
+    encerrarSessao,
+  } = useAuth();
+
   const token = tokenProp || tokenContexto;
+  const usuario = usuarioProp || usuarioContexto;
+  const temAcessoAdmin = Boolean(isAdmin || String(usuario?.perfil || '').toUpperCase() === 'ADMIN');
 
   const [secaoAtiva, setSecaoAtiva] = useState('agenda');
   const [menuAberto, setMenuAberto] = useState(false);
 
-  const [agenda, setAgenda] = useState(DADOS_INICIAIS.agenda);
-  const [servicos, setServicos] = useState(DADOS_INICIAIS.servicos);
-  const [profissionais, setProfissionais] = useState(DADOS_INICIAIS.profissionais);
-  const [clientes, setClientes] = useState(DADOS_INICIAIS.clientes);
+  const [agenda, setAgenda] = useState([]);
+  const [servicos, setServicos] = useState([]);
+  const [profissionais, setProfissionais] = useState([]);
+  const [clientes, setClientes] = useState([]);
 
   const [loading, setLoading] = useState(false);
   const [acaoId, setAcaoId] = useState(null);
   const [erro, setErro] = useState('');
-  const [sucesso, setSucesso] = useState('');
+  const [aviso, setAviso] = useState('');
 
   const carregarDadosAdmin = useCallback(
     async (ativoRef = { current: true }) => {
       setLoading(true);
       setErro('');
 
+      if (!token) {
+        if (ativoRef.current) {
+          setAgenda(DADOS_EXEMPLO.agenda);
+          setServicos(DADOS_EXEMPLO.servicos);
+          setProfissionais(DADOS_EXEMPLO.profissionais);
+          setClientes(DADOS_EXEMPLO.clientes);
+          setLoading(false);
+        }
+        return;
+      }
+
       try {
-        const [dadosAgenda, dadosServicos, dadosProf, dadosClientes] = await Promise.all([
-          token ? agendamentosApi.listar(token).catch(() => null) : Promise.resolve(null),
-          servicosApi.listar({ todos: 'true' }, token).catch(() => null),
-          profissionaisApi.listar({ todos: 'true' }, token).catch(() => null),
-          token ? clientesApi.listar(token).catch(() => null) : Promise.resolve(null),
+        const [resAgenda, resServicos, resProf, resClientes] = await Promise.allSettled([
+          agendamentosApi.listar(token),
+          servicosApi.listar({ todos: 'true' }, token),
+          profissionaisApi.listar({ todos: 'true' }, token),
+          clientesApi.listar(token),
         ]);
 
         if (!ativoRef.current) return;
 
-        const listaAgenda = Array.isArray(dadosAgenda?.agenda)
-          ? dadosAgenda.agenda
-          : Array.isArray(dadosAgenda)
-          ? dadosAgenda
-          : null;
-        if (listaAgenda?.length) setAgenda(listaAgenda.map(normalizarItemAgenda));
+        const falhas = [];
 
-        const listaServicos = Array.isArray(dadosServicos?.servicos)
-          ? dadosServicos.servicos
-          : Array.isArray(dadosServicos)
-          ? dadosServicos
-          : null;
-        if (listaServicos?.length) setServicos(listaServicos.map(normalizarItemServico));
+        if (resAgenda.status === 'fulfilled') {
+          const dadosAgenda = resAgenda.value;
+          const listaAgenda = Array.isArray(dadosAgenda?.agenda)
+            ? dadosAgenda.agenda
+            : Array.isArray(dadosAgenda?.agendamentos)
+            ? dadosAgenda.agendamentos
+            : Array.isArray(dadosAgenda)
+            ? dadosAgenda
+            : [];
+          setAgenda(listaAgenda.map(normalizarItemAgenda));
+        } else {
+          setAgenda([]);
+          falhas.push(resAgenda.reason?.message || 'agenda');
+        }
 
-        const listaProf = Array.isArray(dadosProf?.profissionais)
-          ? dadosProf.profissionais
-          : Array.isArray(dadosProf)
-          ? dadosProf
-          : null;
-        if (listaProf?.length) setProfissionais(listaProf.map(normalizarItemProfissional));
+        if (resServicos.status === 'fulfilled') {
+          const dadosServicos = resServicos.value;
+          const listaServicos = Array.isArray(dadosServicos?.servicos)
+            ? dadosServicos.servicos
+            : Array.isArray(dadosServicos)
+            ? dadosServicos
+            : [];
+          setServicos(listaServicos.map(normalizarItemServico));
+        } else {
+          setServicos([]);
+          falhas.push(resServicos.reason?.message || 'serviços');
+        }
 
-        const listaClientes = Array.isArray(dadosClientes?.clientes)
-          ? dadosClientes.clientes
-          : Array.isArray(dadosClientes)
-          ? dadosClientes
-          : null;
-        if (listaClientes?.length) setClientes(listaClientes.map(normalizarItemCliente));
-      } catch {
-        // Mantém dados iniciais caso alguma chamada falhe
+        if (resProf.status === 'fulfilled') {
+          const dadosProf = resProf.value;
+          const listaProf = Array.isArray(dadosProf?.profissionais)
+            ? dadosProf.profissionais
+            : Array.isArray(dadosProf)
+            ? dadosProf
+            : [];
+          setProfissionais(listaProf.map(normalizarItemProfissional));
+        } else {
+          setProfissionais([]);
+          falhas.push(resProf.reason?.message || 'profissionais');
+        }
+
+        if (resClientes.status === 'fulfilled') {
+          const dadosClientes = resClientes.value;
+          const listaClientes = Array.isArray(dadosClientes?.clientes)
+            ? dadosClientes.clientes
+            : Array.isArray(dadosClientes)
+            ? dadosClientes
+            : [];
+          setClientes(listaClientes.map(normalizarItemCliente));
+        } else {
+          setClientes([]);
+          falhas.push(resClientes.reason?.message || 'clientes');
+        }
+
+        if (falhas.length > 0) {
+          setErro(`Alguns dados não puderam ser carregados: ${falhas.join(' • ')}`);
+        }
+      } catch (err) {
+        if (!ativoRef.current) return;
+        setErro(err?.message || 'Não foi possível sincronizar os dados administrativos.');
       } finally {
         if (ativoRef.current) setLoading(false);
       }
@@ -266,10 +351,10 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
     };
   }, [carregarDadosAdmin]);
 
-  function irPara(destino) {
+  function irPara(destino, extraState = null) {
     setMenuAberto(false);
     if (typeof onNavigate === 'function') {
-      onNavigate(destino);
+      onNavigate(destino, extraState);
     }
   }
 
@@ -277,25 +362,43 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
     setSecaoAtiva(secao);
     setMenuAberto(false);
     setErro('');
-    setSucesso('');
+    setAviso('');
+  }
+
+  function handleSair() {
+    setMenuAberto(false);
+    if (typeof encerrarSessao === 'function') {
+      encerrarSessao();
+    }
+    irPara('/');
+  }
+
+  function notificarPendente(mensagem) {
+    setErro('');
+    setAviso(mensagem);
   }
 
   async function atualizarStatusAgendamento(item, novoStatus) {
     setErro('');
-    setSucesso('');
-    setAcaoId(item.id);
+    setAviso('');
 
+    if (!token) {
+      irPara('/auth');
+      return;
+    }
+
+    setAcaoId(item.id);
     try {
       await agendamentosApi.atualizar(item.id, { status: novoStatus }, token);
 
       if (novoStatus === 'CANCELADO') {
         setAgenda((prev) => prev.filter((ag) => ag.id !== item.id));
-        setSucesso(`Agendamento de ${item.cliente} cancelado.`);
+        setAviso(`Agendamento de ${item.cliente} cancelado.`);
       } else {
         setAgenda((prev) =>
-          prev.map((ag) => (ag.id === item.id ? { ...ag, status: 'CONFIRMADO' } : ag))
+          prev.map((ag) => (ag.id === item.id ? { ...ag, status: novoStatus } : ag))
         );
-        setSucesso(`Agendamento de ${item.cliente} confirmado.`);
+        setAviso(`Agendamento de ${item.cliente} atualizado para ${novoStatus.toLowerCase()}.`);
       }
     } catch (err) {
       setErro(err?.message || 'Não foi possível atualizar o agendamento.');
@@ -306,14 +409,19 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
 
   async function removerServico(servico) {
     setErro('');
-    setSucesso('');
-    setAcaoId(servico.id);
+    setAviso('');
 
+    if (!token) {
+      irPara('/auth');
+      return;
+    }
+
+    setAcaoId(servico.id);
     try {
       await servicosApi.remover(servico.id, token);
 
       setServicos((prev) => prev.filter((s) => s.id !== servico.id));
-      setSucesso(`Serviço "${servico.nome}" removido.`);
+      setAviso(`Serviço "${servico.nome}" removido.`);
     } catch (err) {
       setErro(err?.message || 'Não foi possível remover o serviço.');
     } finally {
@@ -321,9 +429,56 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
     }
   }
 
-  const totalHoje = agenda.length;
-  const totalConfirmados = agenda.filter((a) => String(a.status).toUpperCase() === 'CONFIRMADO').length;
-  const totalPendentes = agenda.filter((a) => String(a.status).toUpperCase() !== 'CONFIRMADO').length;
+  const metricasAgenda = useMemo(() => {
+    const total = agenda.length;
+    const confirmados = agenda.filter((a) => String(a.status).toUpperCase() === 'CONFIRMADO').length;
+    const pendentes = agenda.filter((a) => {
+      const st = String(a.status).toUpperCase();
+      return st !== 'CONFIRMADO' && st !== 'CANCELADO';
+    }).length;
+    const percentualConfirmado = total > 0 ? Math.round((confirmados / total) * 100) : 0;
+
+    return { total, confirmados, pendentes, percentualConfirmado };
+  }, [agenda]);
+
+  const metricasServicos = useMemo(() => {
+    const ativos = servicos.filter((s) => String(s.status).toUpperCase() !== 'INATIVO');
+    const base = ativos.length > 0 ? ativos : servicos;
+    if (base.length === 0) {
+      return { totalAtivos: 0, duracaoMediaTexto: '0 min', valorMedioTexto: 'R$ 0' };
+    }
+
+    const somaDuracao = base.reduce((acc, s) => acc + (Number(s.duracaoMin) || 45), 0);
+    const somaPreco = base.reduce((acc, s) => acc + (Number(s.preco) || 0), 0);
+
+    return {
+      totalAtivos: ativos.length,
+      duracaoMediaTexto: formatarDuracaoAdmin(Math.round(somaDuracao / base.length)),
+      valorMedioTexto: formatarMoedaAdmin(Math.round(somaPreco / base.length)),
+    };
+  }, [servicos]);
+
+  const metricasProfissionais = useMemo(() => {
+    const ativas = profissionais.filter((p) => String(p.status).toUpperCase() !== 'INDISPONIVEL');
+    const totalAtendimentos = profissionais.reduce(
+      (acc, p) => acc + (Number(p.atendimentosNum) || 0),
+      0
+    );
+
+    return {
+      totalAtivas: ativas.length,
+      totalAtendimentos,
+    };
+  }, [profissionais]);
+
+  const metricasClientes = useMemo(() => {
+    const total = clientes.length;
+    const recorrentes = clientes.filter((c) => String(c.status).toUpperCase() === 'RECORRENTE').length;
+    const novas = clientes.filter((c) => String(c.status).toUpperCase() === 'NOVA').length;
+    const percentualRecorrentes = total > 0 ? Math.round((recorrentes / total) * 100) : 0;
+
+    return { total, recorrentes, novas, percentualRecorrentes };
+  }, [clientes]);
 
   const navItems = [
     { key: 'agenda', label: 'Agenda', icon: 'calendar_month' },
@@ -331,6 +486,9 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
     { key: 'profissionais', label: 'Profissionais', icon: 'badge' },
     { key: 'clientes', label: 'Clientes', icon: 'group' },
   ];
+
+  const nomeOperador = usuario?.nome || 'Maria Clara';
+  const papelOperador = temAcessoAdmin ? 'Administradora' : usuario ? 'Cliente' : 'Demonstração';
 
   function renderTopActionMobile() {
     if (secaoAtiva === 'agenda') {
@@ -350,7 +508,13 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
       return (
         <button
           type="button"
-          onClick={() => setSucesso('Formulário de cadastro rápido disponível na API.')}
+          onClick={() =>
+            notificarPendente(
+              secaoAtiva === 'clientes'
+                ? 'Cadastro de nova cliente será disponibilizado em breve.'
+                : 'Cadastro de nova profissional será disponibilizado em breve.'
+            )
+          }
           className="inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded-full bg-primary text-on-primary font-body text-label-md shadow-sm shrink-0"
         >
           <span className="material-symbols-outlined text-title-md" aria-hidden="true">person_add</span>
@@ -362,7 +526,7 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
     return (
       <button
         type="button"
-        onClick={() => setSucesso('Cadastro de novo serviço pronto.')}
+        onClick={() => notificarPendente('Cadastro de novo serviço será disponibilizado em breve.')}
         className="inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded-full bg-primary text-on-primary font-body text-label-md shadow-sm shrink-0"
       >
         <span className="material-symbols-outlined text-title-md" aria-hidden="true">add</span>
@@ -441,19 +605,17 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
               </div>
             </div>
             <div className="pt-gutter-md border-t border-outline-variant flex flex-col gap-gutter-sm">
-              {secaoAtiva === 'agenda' && (
-                <div className="flex items-center gap-gutter-sm pb-gutter-xs">
-                  <img
-                    src={ADMIN_AVATAR_URL}
-                    alt="Maria Clara"
-                    className="w-9 h-9 rounded-full object-cover border border-outline-variant"
-                  />
-                  <div className="flex flex-col">
-                    <span className="font-body text-label-md text-on-surface">Maria Clara</span>
-                    <span className="font-body text-label-sm text-on-surface-muted">Administradora</span>
-                  </div>
+              <div className="flex items-center gap-gutter-sm pb-gutter-xs">
+                <img
+                  src={ADMIN_AVATAR_URL}
+                  alt={nomeOperador}
+                  className="w-9 h-9 rounded-full object-cover border border-outline-variant"
+                />
+                <div className="flex flex-col">
+                  <span className="font-body text-label-md text-on-surface">{nomeOperador}</span>
+                  <span className="font-body text-label-sm text-on-surface-muted">{papelOperador}</span>
                 </div>
-              )}
+              </div>
               <a
                 href="#site"
                 onClick={(e) => {
@@ -465,6 +627,25 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
                 <span className="material-symbols-outlined text-title-md" aria-hidden="true">open_in_new</span>
                 <span>Ver site do salão</span>
               </a>
+              {usuario ? (
+                <button
+                  type="button"
+                  onClick={handleSair}
+                  className="inline-flex items-center gap-gutter-xs font-body text-label-md text-on-primary-container text-left"
+                >
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">logout</span>
+                  <span>Sair da conta</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => irPara('/auth')}
+                  className="inline-flex items-center gap-gutter-xs font-body text-label-md text-on-surface text-left"
+                >
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">login</span>
+                  <span>Entrar</span>
+                </button>
+              )}
             </div>
           </nav>
         </div>
@@ -523,13 +704,13 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
           <div className="flex items-center gap-gutter-sm">
             <img
               src={ADMIN_AVATAR_URL}
-              alt="Maria Clara"
+              alt={nomeOperador}
               className="w-10 h-10 rounded-full object-cover border border-outline-variant shrink-0"
             />
             <div className="flex flex-col min-w-0">
-              <span className="font-body text-label-md text-on-surface truncate">Maria Clara</span>
+              <span className="font-body text-label-md text-on-surface truncate">{nomeOperador}</span>
               <span className="font-body text-label-sm text-on-surface-muted truncate">
-                Administradora
+                {papelOperador}
               </span>
             </div>
           </div>
@@ -545,11 +726,61 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
             <span className="material-symbols-outlined text-title-md" aria-hidden="true">open_in_new</span>
             <span>Ver site do salão</span>
           </a>
+
+          {usuario ? (
+            <button
+              type="button"
+              onClick={handleSair}
+              className="inline-flex items-center gap-gutter-xs font-body text-label-md text-on-primary-container hover:underline text-left"
+            >
+              <span className="material-symbols-outlined text-title-md" aria-hidden="true">logout</span>
+              <span>Sair da conta</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => irPara('/auth')}
+              className="inline-flex items-center gap-gutter-xs font-body text-label-md text-on-surface hover:underline text-left"
+            >
+              <span className="material-symbols-outlined text-title-md" aria-hidden="true">login</span>
+              <span>Entrar</span>
+            </button>
+          )}
         </div>
       </aside>
 
       {/* Conteúdo principal */}
       <main className="flex-1 px-gutter-md py-gutter-lg md:p-gutter-xl flex flex-col gap-gutter-lg md:gap-gutter-xl min-w-0">
+        {token && !temAcessoAdmin && (
+          <div
+            role="alert"
+            className="p-gutter-md rounded-md bg-primary-container border border-primary flex items-start gap-gutter-sm text-on-primary-container"
+          >
+            <span className="material-symbols-outlined text-title-lg shrink-0" aria-hidden="true">lock</span>
+            <p className="font-body text-body-sm text-pretty">
+              Sua conta não possui perfil de administrador. Algumas operações administrativas podem ser restritas pelo servidor.
+            </p>
+          </div>
+        )}
+
+        {!token && (
+          <div
+            role="status"
+            className="p-gutter-md rounded-md bg-surface-container-high border border-outline-variant flex items-center justify-between gap-gutter-sm text-on-surface"
+          >
+            <p className="font-body text-body-sm text-pretty">
+              Modo de visualização sem autenticação. Faça login para gerenciar dados reais.
+            </p>
+            <button
+              type="button"
+              onClick={() => irPara('/auth')}
+              className="px-gutter-md py-1.5 rounded-full bg-primary text-on-primary font-body text-label-sm shrink-0"
+            >
+              Entrar
+            </button>
+          </div>
+        )}
+
         {erro && (
           <div
             role="alert"
@@ -560,13 +791,13 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
           </div>
         )}
 
-        {sucesso && (
+        {aviso && (
           <div
             role="status"
             className="p-gutter-md rounded-md bg-success-container border border-success flex items-start gap-gutter-sm text-on-success-container"
           >
-            <span className="material-symbols-outlined text-title-lg shrink-0" aria-hidden="true">check_circle</span>
-            <p className="font-body text-body-sm text-pretty">{sucesso}</p>
+            <span className="material-symbols-outlined text-title-lg shrink-0" aria-hidden="true">info</span>
+            <p className="font-body text-body-sm text-pretty">{aviso}</p>
           </div>
         )}
 
@@ -585,7 +816,7 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
                   Agenda
                 </h1>
                 <p className="font-body text-body-md text-on-surface-muted">
-                  Quarta-feira, 9 de dezembro de 2026
+                  Acompanhamento de atendimentos e confirmações
                 </p>
               </div>
 
@@ -603,8 +834,8 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
               <article className="h-full bg-surface-container-high border border-outline-variant rounded-md md:rounded-lg p-gutter-sm md:p-gutter-lg md:shadow-[0_10px_30px_-10px_rgba(35,9,3,0.06)] flex flex-col justify-between gap-gutter-xs md:gap-gutter-md">
                 <div className="flex items-center justify-between gap-gutter-sm">
                   <span className="font-body text-label-sm md:text-label-lg text-on-surface-muted">
-                    <span className="md:hidden">Hoje</span>
-                    <span className="hidden md:inline">Agendamentos de hoje</span>
+                    <span className="md:hidden">Total</span>
+                    <span className="hidden md:inline">Agendamentos listados</span>
                   </span>
                   <span className="hidden md:flex w-10 h-10 rounded-md bg-primary-container text-on-primary-container items-center justify-center shrink-0">
                     <span className="material-symbols-outlined text-title-lg" aria-hidden="true">today</span>
@@ -612,10 +843,10 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
                 </div>
                 <div className="flex flex-col gap-gutter-xs">
                   <span className="font-headline text-headline-md md:text-headline-lg text-on-surface tabular-nums">
-                    {totalHoje === 5 ? 12 : totalHoje}
+                    {metricasAgenda.total}
                   </span>
                   <span className="hidden md:inline font-body text-body-sm text-on-surface-muted">
-                    4 atendimentos no período da manhã
+                    Registros ativos na agenda
                   </span>
                 </div>
               </article>
@@ -631,10 +862,10 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
                 </div>
                 <div className="flex flex-col gap-gutter-xs">
                   <span className="font-headline text-headline-md md:text-headline-lg text-on-surface tabular-nums">
-                    {totalConfirmados === 3 ? 8 : totalConfirmados}
+                    {metricasAgenda.confirmados}
                   </span>
                   <span className="hidden md:inline font-body text-body-sm text-on-surface-muted">
-                    67% da agenda confirmada
+                    {metricasAgenda.percentualConfirmado}% da agenda confirmada
                   </span>
                 </div>
               </article>
@@ -650,143 +881,151 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
                 </div>
                 <div className="flex flex-col gap-gutter-xs">
                   <span className="font-headline text-headline-md md:text-headline-lg text-on-surface tabular-nums">
-                    {totalPendentes === 2 ? 4 : totalPendentes}
+                    {metricasAgenda.pendentes}
                   </span>
                   <span className="hidden md:inline font-body text-body-sm text-on-surface-muted">
-                    Aguardando confirmação da cliente
+                    Aguardando confirmação
                   </span>
                 </div>
               </article>
             </section>
 
-            {/* Lista mobile de agendamentos */}
-            <section aria-label="Agendamentos de hoje" className="flex flex-col gap-gutter-md md:hidden">
-              <h2 className="font-headline text-title-lg text-on-surface">Agendamentos de hoje</h2>
-
-              {agenda.slice(0, 3).map((item) => (
-                <article
-                  key={item.id}
-                  className="bg-surface-container-high border border-outline-variant rounded-lg p-gutter-md shadow-[0_10px_30px_-10px_rgba(35,9,3,0.06)] flex flex-col gap-gutter-sm"
-                >
-                  <div className="flex items-start justify-between gap-gutter-sm">
-                    <div className="flex flex-col">
-                      <span className="font-body text-label-lg text-on-surface">{item.cliente}</span>
-                      <span className="font-body text-body-sm text-on-surface-muted">
-                        {item.servico} • {item.profissional}
-                      </span>
-                    </div>
-                    <BadgeAgenda status={item.status} />
-                  </div>
-                  <div className="flex items-center justify-between pt-gutter-xs border-t border-outline-variant">
-                    <span className="font-body text-label-md text-on-surface tabular-nums">
-                      {item.dataHora}
-                    </span>
-                    <div className="flex items-center gap-gutter-xs">
-                      <button
-                        type="button"
-                        disabled={acaoId === item.id}
-                        onClick={() => atualizarStatusAgendamento(item, 'CONFIRMADO')}
-                        aria-label="Confirmar"
-                        className="w-8 h-8 rounded-full bg-success-container text-on-success-container inline-flex items-center justify-center"
-                      >
-                        <span className="material-symbols-outlined text-title-md" aria-hidden="true">check</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => irPara('/agendar')}
-                        aria-label="Editar"
-                        className="w-8 h-8 rounded-full bg-surface-container-low text-on-surface border border-outline-variant inline-flex items-center justify-center"
-                      >
-                        <span className="material-symbols-outlined text-title-md" aria-hidden="true">edit</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={acaoId === item.id}
-                        onClick={() => atualizarStatusAgendamento(item, 'CANCELADO')}
-                        aria-label="Cancelar"
-                        className="w-8 h-8 rounded-full bg-primary-container text-on-primary-container inline-flex items-center justify-center"
-                      >
-                        <span className="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </section>
-
-            {/* Tabela desktop de agendamentos */}
-            <section
-              aria-label="Lista de agendamentos"
-              className="hidden md:block bg-surface-container-high border border-outline-variant rounded-lg shadow-[0_10px_30px_-10px_rgba(35,9,3,0.06)] overflow-hidden"
-            >
-              <header className="px-gutter-lg py-gutter-md border-b border-outline-variant flex items-center justify-between gap-gutter-md">
-                <h2 className="font-headline text-title-lg text-on-surface">Agendamentos de hoje</h2>
-                <span className="font-body text-body-sm text-on-surface-muted tabular-nums">
-                  {agenda.length} registros exibidos
-                </span>
-              </header>
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-surface-container-low border-b border-outline-variant">
-                      <th scope="col" className="px-gutter-lg py-3 font-body text-label-md text-on-surface-muted">Cliente</th>
-                      <th scope="col" className="px-gutter-lg py-3 font-body text-label-md text-on-surface-muted">Serviço</th>
-                      <th scope="col" className="px-gutter-lg py-3 font-body text-label-md text-on-surface-muted">Profissional</th>
-                      <th scope="col" className="px-gutter-lg py-3 font-body text-label-md text-on-surface-muted">Data / Hora</th>
-                      <th scope="col" className="px-gutter-lg py-3 font-body text-label-md text-on-surface-muted">Status</th>
-                      <th scope="col" className="px-gutter-lg py-3 font-body text-label-md text-on-surface-muted text-right">Ações</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-outline-variant">
-                    {agenda.map((item) => (
-                      <tr key={item.id} className="hover:bg-surface-container-low/50 transition-colors duration-state-change ease-state-change">
-                        <td className="px-gutter-lg py-gutter-md font-body text-label-lg text-on-surface">{item.cliente}</td>
-                        <td className="px-gutter-lg py-gutter-md font-body text-body-md text-on-surface-muted">{item.servico}</td>
-                        <td className="px-gutter-lg py-gutter-md font-body text-body-md text-on-surface-muted">{item.profissional}</td>
-                        <td className="px-gutter-lg py-gutter-md font-body text-body-md text-on-surface tabular-nums whitespace-nowrap">{item.dataHora}</td>
-                        <td className="px-gutter-lg py-gutter-md">
-                          <BadgeAgenda status={item.status} />
-                        </td>
-                        <td className="px-gutter-lg py-gutter-md">
-                          <div className="flex items-center justify-end gap-gutter-xs">
-                            <button
-                              type="button"
-                              disabled={acaoId === item.id}
-                              onClick={() => atualizarStatusAgendamento(item, 'CONFIRMADO')}
-                              aria-label="Confirmar agendamento"
-                              title="Confirmar"
-                              className="w-8 h-8 rounded-full bg-success-container text-on-success-container hover:bg-success hover:text-on-success inline-flex items-center justify-center transition-colors duration-state-change ease-state-change"
-                            >
-                              <span className="material-symbols-outlined text-title-md" aria-hidden="true">check</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => irPara('/agendar')}
-                              aria-label="Editar agendamento"
-                              title="Editar"
-                              className="w-8 h-8 rounded-full bg-surface-container-low text-on-surface border border-outline-variant hover:bg-surface-container inline-flex items-center justify-center transition-colors duration-state-change ease-state-change"
-                            >
-                              <span className="material-symbols-outlined text-title-md" aria-hidden="true">edit</span>
-                            </button>
-                            <button
-                              type="button"
-                              disabled={acaoId === item.id}
-                              onClick={() => atualizarStatusAgendamento(item, 'CANCELADO')}
-                              aria-label="Cancelar agendamento"
-                              title="Cancelar"
-                              className="w-8 h-8 rounded-full bg-primary-container text-on-primary-container hover:bg-primary hover:text-on-primary inline-flex items-center justify-center transition-colors duration-state-change ease-state-change"
-                            >
-                              <span className="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+            {agenda.length === 0 && !loading ? (
+              <div className="bg-surface-container-high border border-outline-variant rounded-lg p-gutter-lg text-center font-body text-body-md text-on-surface-muted">
+                Nenhum agendamento encontrado.
               </div>
-            </section>
+            ) : (
+              <>
+                {/* Lista mobile de agendamentos */}
+                <section aria-label="Agendamentos" className="flex flex-col gap-gutter-md md:hidden">
+                  <h2 className="font-headline text-title-lg text-on-surface">Agendamentos</h2>
+
+                  {agenda.map((item) => (
+                    <article
+                      key={item.id}
+                      className="bg-surface-container-high border border-outline-variant rounded-lg p-gutter-md shadow-[0_10px_30px_-10px_rgba(35,9,3,0.06)] flex flex-col gap-gutter-sm"
+                    >
+                      <div className="flex items-start justify-between gap-gutter-sm">
+                        <div className="flex flex-col">
+                          <span className="font-body text-label-lg text-on-surface">{item.cliente}</span>
+                          <span className="font-body text-body-sm text-on-surface-muted">
+                            {item.servico} • {item.profissional}
+                          </span>
+                        </div>
+                        <BadgeAgenda status={item.status} />
+                      </div>
+                      <div className="flex items-center justify-between pt-gutter-xs border-t border-outline-variant">
+                        <span className="font-body text-label-md text-on-surface tabular-nums">
+                          {item.dataHora}
+                        </span>
+                        <div className="flex items-center gap-gutter-xs">
+                          <button
+                            type="button"
+                            disabled={acaoId === item.id || item.status === 'CONFIRMADO'}
+                            onClick={() => atualizarStatusAgendamento(item, 'CONFIRMADO')}
+                            aria-label="Confirmar"
+                            className="w-8 h-8 rounded-full bg-success-container text-on-success-container inline-flex items-center justify-center disabled:opacity-50"
+                          >
+                            <span className="material-symbols-outlined text-title-md" aria-hidden="true">check</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => irPara('/agendar', { remarcar: item })}
+                            aria-label="Remarcar"
+                            className="w-8 h-8 rounded-full bg-surface-container-low text-on-surface border border-outline-variant inline-flex items-center justify-center"
+                          >
+                            <span className="material-symbols-outlined text-title-md" aria-hidden="true">edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={acaoId === item.id}
+                            onClick={() => atualizarStatusAgendamento(item, 'CANCELADO')}
+                            aria-label="Cancelar"
+                            className="w-8 h-8 rounded-full bg-primary-container text-on-primary-container inline-flex items-center justify-center disabled:opacity-50"
+                          >
+                            <span className="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </section>
+
+                {/* Tabela desktop de agendamentos */}
+                <section
+                  aria-label="Lista de agendamentos"
+                  className="hidden md:block bg-surface-container-high border border-outline-variant rounded-lg shadow-[0_10px_30px_-10px_rgba(35,9,3,0.06)] overflow-hidden"
+                >
+                  <header className="px-gutter-lg py-gutter-md border-b border-outline-variant flex items-center justify-between gap-gutter-md">
+                    <h2 className="font-headline text-title-lg text-on-surface">Agendamentos</h2>
+                    <span className="font-body text-body-sm text-on-surface-muted tabular-nums">
+                      {agenda.length} registros exibidos
+                    </span>
+                  </header>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-surface-container-low border-b border-outline-variant">
+                          <th scope="col" className="px-gutter-lg py-3 font-body text-label-md text-on-surface-muted">Cliente</th>
+                          <th scope="col" className="px-gutter-lg py-3 font-body text-label-md text-on-surface-muted">Serviço</th>
+                          <th scope="col" className="px-gutter-lg py-3 font-body text-label-md text-on-surface-muted">Profissional</th>
+                          <th scope="col" className="px-gutter-lg py-3 font-body text-label-md text-on-surface-muted">Data / Hora</th>
+                          <th scope="col" className="px-gutter-lg py-3 font-body text-label-md text-on-surface-muted">Status</th>
+                          <th scope="col" className="px-gutter-lg py-3 font-body text-label-md text-on-surface-muted text-right">Ações</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-outline-variant">
+                        {agenda.map((item) => (
+                          <tr key={item.id} className="hover:bg-surface-container-low/50 transition-colors duration-state-change ease-state-change">
+                            <td className="px-gutter-lg py-gutter-md font-body text-label-lg text-on-surface">{item.cliente}</td>
+                            <td className="px-gutter-lg py-gutter-md font-body text-body-md text-on-surface-muted">{item.servico}</td>
+                            <td className="px-gutter-lg py-gutter-md font-body text-body-md text-on-surface-muted">{item.profissional}</td>
+                            <td className="px-gutter-lg py-gutter-md font-body text-body-md text-on-surface tabular-nums whitespace-nowrap">{item.dataHora}</td>
+                            <td className="px-gutter-lg py-gutter-md">
+                              <BadgeAgenda status={item.status} />
+                            </td>
+                            <td className="px-gutter-lg py-gutter-md">
+                              <div className="flex items-center justify-end gap-gutter-xs">
+                                <button
+                                  type="button"
+                                  disabled={acaoId === item.id || item.status === 'CONFIRMADO'}
+                                  onClick={() => atualizarStatusAgendamento(item, 'CONFIRMADO')}
+                                  aria-label="Confirmar agendamento"
+                                  title="Confirmar"
+                                  className="w-8 h-8 rounded-full bg-success-container text-on-success-container hover:bg-success hover:text-on-success inline-flex items-center justify-center transition-colors duration-state-change ease-state-change disabled:opacity-50"
+                                >
+                                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">check</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => irPara('/agendar', { remarcar: item })}
+                                  aria-label="Remarcar agendamento"
+                                  title="Remarcar"
+                                  className="w-8 h-8 rounded-full bg-surface-container-low text-on-surface border border-outline-variant hover:bg-surface-container inline-flex items-center justify-center transition-colors duration-state-change ease-state-change"
+                                >
+                                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">edit</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={acaoId === item.id}
+                                  onClick={() => atualizarStatusAgendamento(item, 'CANCELADO')}
+                                  aria-label="Cancelar agendamento"
+                                  title="Cancelar"
+                                  className="w-8 h-8 rounded-full bg-primary-container text-on-primary-container hover:bg-primary hover:text-on-primary inline-flex items-center justify-center transition-colors duration-state-change ease-state-change disabled:opacity-50"
+                                >
+                                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              </>
+            )}
           </>
         )}
 
@@ -808,7 +1047,7 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
 
               <button
                 type="button"
-                onClick={() => setSucesso('Cadastro de novo serviço pronto.')}
+                onClick={() => notificarPendente('Cadastro de novo serviço será disponibilizado em breve.')}
                 className="hidden sm:inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 rounded-full bg-primary text-on-primary font-body text-label-lg shadow-sm hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-state-change ease-state-change self-start sm:self-auto shrink-0"
               >
                 <span className="material-symbols-outlined text-title-lg" aria-hidden="true">add</span>
@@ -825,7 +1064,9 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
                   </span>
                 </div>
                 <div className="flex flex-col gap-gutter-xs">
-                  <span className="font-headline text-headline-lg text-on-surface tabular-nums">{servicos.length}</span>
+                  <span className="font-headline text-headline-lg text-on-surface tabular-nums">
+                    {metricasServicos.totalAtivos}
+                  </span>
                   <span className="font-body text-body-sm text-on-surface-muted">Disponíveis para agendamento online</span>
                 </div>
               </article>
@@ -838,7 +1079,9 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
                   </span>
                 </div>
                 <div className="flex flex-col gap-gutter-xs">
-                  <span className="font-headline text-headline-lg text-on-surface tabular-nums">1h 05min</span>
+                  <span className="font-headline text-headline-lg text-on-surface tabular-nums">
+                    {metricasServicos.duracaoMediaTexto}
+                  </span>
                   <span className="font-body text-body-sm text-on-surface-muted">Tempo médio por atendimento</span>
                 </div>
               </article>
@@ -851,8 +1094,10 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
                   </span>
                 </div>
                 <div className="flex flex-col gap-gutter-xs">
-                  <span className="font-headline text-headline-lg text-on-surface tabular-nums">R$ 131</span>
-                  <span className="font-body text-body-sm text-on-surface-muted">Média entre os serviços ativos</span>
+                  <span className="font-headline text-headline-lg text-on-surface tabular-nums">
+                    {metricasServicos.valorMedioTexto}
+                  </span>
+                  <span className="font-body text-body-sm text-on-surface-muted">Média entre os serviços cadastrados</span>
                 </div>
               </article>
             </section>
@@ -878,7 +1123,7 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
                     </div>
                   </div>
                   <span className="px-gutter-sm py-0.5 rounded-full bg-success text-on-success font-body text-label-sm shrink-0">
-                    Ativo
+                    {srv.status === 'INATIVO' ? 'Inativo' : 'Ativo'}
                   </span>
                 </article>
               ))}
@@ -926,14 +1171,14 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
                         <td className="px-gutter-lg py-gutter-md font-body text-label-lg text-on-surface tabular-nums whitespace-nowrap">{srv.valor}</td>
                         <td className="px-gutter-lg py-gutter-md">
                           <span className="inline-flex items-center px-gutter-sm py-1 rounded-full bg-success text-on-success font-body text-label-sm">
-                            Ativo
+                            {srv.status === 'INATIVO' ? 'Inativo' : 'Ativo'}
                           </span>
                         </td>
                         <td className="px-gutter-lg py-gutter-md">
                           <div className="flex items-center justify-end gap-gutter-xs">
                             <button
                               type="button"
-                              onClick={() => setSucesso(`Editando serviço "${srv.nome}".`)}
+                              onClick={() => notificarPendente(`Edição de "${srv.nome}" será disponibilizada em breve.`)}
                               aria-label="Editar serviço"
                               title="Editar"
                               className="w-8 h-8 rounded-full bg-surface-container-low text-on-surface border border-outline-variant hover:bg-surface-container inline-flex items-center justify-center transition-colors duration-state-change ease-state-change"
@@ -946,7 +1191,7 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
                               onClick={() => removerServico(srv)}
                               aria-label="Remover serviço"
                               title="Remover"
-                              className="w-8 h-8 rounded-full bg-primary-container text-on-primary-container hover:bg-primary hover:text-on-primary inline-flex items-center justify-center transition-colors duration-state-change ease-state-change"
+                              className="w-8 h-8 rounded-full bg-primary-container text-on-primary-container hover:bg-primary hover:text-on-primary inline-flex items-center justify-center transition-colors duration-state-change ease-state-change disabled:opacity-50"
                             >
                               <span className="material-symbols-outlined text-title-md" aria-hidden="true">delete</span>
                             </button>
@@ -979,7 +1224,7 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
 
               <button
                 type="button"
-                onClick={() => setSucesso('Cadastro de nova profissional pronto.')}
+                onClick={() => notificarPendente('Cadastro de nova profissional será disponibilizado em breve.')}
                 className="hidden sm:inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 rounded-full bg-primary text-on-primary font-body text-label-lg shadow-sm hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-state-change ease-state-change self-start sm:self-auto shrink-0"
               >
                 <span className="material-symbols-outlined text-title-lg" aria-hidden="true">person_add</span>
@@ -987,7 +1232,7 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
               </button>
             </header>
 
-            <section aria-label="Resumo da equipe" className="hidden md:grid grid-cols-3 gap-gutter-lg items-stretch">
+            <section aria-label="Resumo da equipe" className="hidden md:grid grid-cols-2 gap-gutter-lg items-stretch">
               <article className="h-full bg-surface-container-high border border-outline-variant rounded-lg p-gutter-lg shadow-[0_10px_30px_-10px_rgba(35,9,3,0.06)] flex flex-col justify-between gap-gutter-md">
                 <div className="flex items-center justify-between gap-gutter-sm">
                   <span className="font-body text-label-lg text-on-surface-muted">Profissionais ativas</span>
@@ -996,7 +1241,9 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
                   </span>
                 </div>
                 <div className="flex flex-col gap-gutter-xs">
-                  <span className="font-headline text-headline-lg text-on-surface tabular-nums">{profissionais.length}</span>
+                  <span className="font-headline text-headline-lg text-on-surface tabular-nums">
+                    {metricasProfissionais.totalAtivas}
+                  </span>
                   <span className="font-body text-body-sm text-on-surface-muted">Com agenda aberta nesta semana</span>
                 </div>
               </article>
@@ -1009,21 +1256,10 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
                   </span>
                 </div>
                 <div className="flex flex-col gap-gutter-xs">
-                  <span className="font-headline text-headline-lg text-on-surface tabular-nums">38</span>
-                  <span className="font-body text-body-sm text-on-surface-muted">Terça a sábado, 09:00 às 19:00</span>
-                </div>
-              </article>
-
-              <article className="h-full bg-surface-container-high border border-outline-variant rounded-lg p-gutter-lg shadow-[0_10px_30px_-10px_rgba(35,9,3,0.06)] flex flex-col justify-between gap-gutter-md">
-                <div className="flex items-center justify-between gap-gutter-sm">
-                  <span className="font-body text-label-lg text-on-surface-muted">Avaliação média</span>
-                  <span className="w-10 h-10 rounded-md bg-accent-container text-on-accent-container flex items-center justify-center shrink-0">
-                    <span className="material-symbols-outlined text-title-lg" aria-hidden="true">star</span>
+                  <span className="font-headline text-headline-lg text-on-surface tabular-nums">
+                    {metricasProfissionais.totalAtendimentos}
                   </span>
-                </div>
-                <div className="flex flex-col gap-gutter-xs">
-                  <span className="font-headline text-headline-lg text-on-surface tabular-nums">4,9</span>
-                  <span className="font-body text-body-sm text-on-surface-muted">Baseado nas avaliações de clientes</span>
+                  <span className="font-body text-body-sm text-on-surface-muted">Soma registrada da equipe</span>
                 </div>
               </article>
             </section>
@@ -1053,7 +1289,7 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
                         </div>
                       </div>
                       <span className="inline-flex items-center px-gutter-sm py-0.5 md:py-1 rounded-full bg-success text-on-success font-body text-label-sm shrink-0">
-                        Disponível
+                        {prof.status === 'INDISPONIVEL' ? 'Indisponível' : 'Disponível'}
                       </span>
                     </div>
 
@@ -1091,7 +1327,7 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setSucesso(`Editando perfil de ${prof.nome}.`)}
+                      onClick={() => notificarPendente(`Edição de perfil de ${prof.nome} será disponibilizada em breve.`)}
                       className="inline-flex items-center justify-center py-2 rounded-full bg-primary text-on-primary font-body text-label-md"
                     >
                       <span>Editar</span>
@@ -1110,7 +1346,7 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setSucesso(`Editando perfil de ${prof.nome}.`)}
+                      onClick={() => notificarPendente(`Edição de perfil de ${prof.nome} será disponibilizada em breve.`)}
                       className="inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-2.5 rounded-full bg-primary text-on-primary font-body text-label-md hover:bg-primary-hover transition-colors duration-state-change ease-state-change"
                     >
                       <span className="material-symbols-outlined text-title-md" aria-hidden="true">edit</span>
@@ -1141,7 +1377,7 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
 
               <button
                 type="button"
-                onClick={() => setSucesso('Cadastro de nova cliente pronto.')}
+                onClick={() => notificarPendente('Cadastro de nova cliente será disponibilizado em breve.')}
                 className="hidden sm:inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 rounded-full bg-primary text-on-primary font-body text-label-lg shadow-sm hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-state-change ease-state-change self-start sm:self-auto shrink-0"
               >
                 <span className="material-symbols-outlined text-title-lg" aria-hidden="true">person_add</span>
@@ -1158,21 +1394,25 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
                   </span>
                 </div>
                 <div className="flex flex-col gap-gutter-xs">
-                  <span className="font-headline text-headline-lg text-on-surface tabular-nums">148</span>
-                  <span className="font-body text-body-sm text-on-surface-muted">Cadastros ativos no sistema</span>
+                  <span className="font-headline text-headline-lg text-on-surface tabular-nums">
+                    {metricasClientes.total}
+                  </span>
+                  <span className="font-body text-body-sm text-on-surface-muted">Cadastros listados</span>
                 </div>
               </article>
 
               <article className="h-full bg-surface-container-high border border-outline-variant rounded-lg p-gutter-lg shadow-[0_10px_30px_-10px_rgba(35,9,3,0.06)] flex flex-col justify-between gap-gutter-md">
                 <div className="flex items-center justify-between gap-gutter-sm">
-                  <span className="font-body text-label-lg text-on-surface-muted">Novas este mês</span>
+                  <span className="font-body text-label-lg text-on-surface-muted">Novas clientes</span>
                   <span className="w-10 h-10 rounded-md bg-accent-container text-on-accent-container flex items-center justify-center shrink-0">
                     <span className="material-symbols-outlined text-title-lg" aria-hidden="true">person_add</span>
                   </span>
                 </div>
                 <div className="flex flex-col gap-gutter-xs">
-                  <span className="font-headline text-headline-lg text-on-surface tabular-nums">14</span>
-                  <span className="font-body text-body-sm text-on-surface-muted">Novos cadastros em dezembro</span>
+                  <span className="font-headline text-headline-lg text-on-surface tabular-nums">
+                    {metricasClientes.novas}
+                  </span>
+                  <span className="font-body text-body-sm text-on-surface-muted">Primeira visita registrada</span>
                 </div>
               </article>
 
@@ -1184,15 +1424,19 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
                   </span>
                 </div>
                 <div className="flex flex-col gap-gutter-xs">
-                  <span className="font-headline text-headline-lg text-on-surface tabular-nums">82%</span>
-                  <span className="font-body text-body-sm text-on-surface-muted">Retornaram nos últimos 60 dias</span>
+                  <span className="font-headline text-headline-lg text-on-surface tabular-nums">
+                    {metricasClientes.percentualRecorrentes}%
+                  </span>
+                  <span className="font-body text-body-sm text-on-surface-muted">
+                    {metricasClientes.recorrentes} de {metricasClientes.total} clientes recorrentes
+                  </span>
                 </div>
               </article>
             </section>
 
             {/* Lista mobile de clientes */}
             <section aria-label="Clientes cadastradas" className="flex flex-col gap-gutter-md md:hidden">
-              {clientes.slice(0, 4).map((cli) => (
+              {clientes.map((cli) => (
                 <article
                   key={cli.id}
                   className="bg-surface-container-high border border-outline-variant rounded-lg p-gutter-md shadow-[0_10px_30px_-10px_rgba(35,9,3,0.06)] flex flex-col gap-gutter-sm"
@@ -1257,7 +1501,7 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
                           <div className="flex items-center justify-end gap-gutter-xs">
                             <button
                               type="button"
-                              onClick={() => setSucesso(`Histórico de ${cli.nome}: ${cli.visitas} visitas.`)}
+                              onClick={() => notificarPendente(`Histórico detalhado de ${cli.nome} será disponibilizado em breve.`)}
                               aria-label="Ver histórico da cliente"
                               title="Histórico"
                               className="w-8 h-8 rounded-full bg-surface-container-low text-on-surface border border-outline-variant hover:bg-surface-container inline-flex items-center justify-center transition-colors duration-state-change ease-state-change"
@@ -1266,7 +1510,7 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
                             </button>
                             <button
                               type="button"
-                              onClick={() => setSucesso(`Editando cadastro de ${cli.nome}.`)}
+                              onClick={() => notificarPendente(`Edição de cadastro de ${cli.nome} será disponibilizada em breve.`)}
                               aria-label="Editar cliente"
                               title="Editar"
                               className="w-8 h-8 rounded-full bg-surface-container-low text-on-surface border border-outline-variant hover:bg-surface-container inline-flex items-center justify-center transition-colors duration-state-change ease-state-change"

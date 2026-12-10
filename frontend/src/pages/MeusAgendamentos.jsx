@@ -5,20 +5,23 @@ import { useAuth } from '../contexts/AuthContext';
 const LOGO_URL =
   'https://lh3.googleusercontent.com/aida/ALJJyrDD0nPfE8lmilhQ_eBTg7XowM-HL2PV9CgQ5op1e5Moe_3T8MnM1-bCF7FILDBUtSJg3MbHYDaJIYV-G9ku6loYUvZbuDkm-6SvxcpmuIEgxTsX5geKHuqoHf8I9MeaZsDqNC4o-C6dRxObgcK6jwWvIjR4Etu7hljqAwAOCnHlXr2bvx5SlIK5qoSnT20YHp7-xgxCva5GeeFiZYu6yWR8qxSftepejcP8HVLXsaizno4-q-qzHo4G3P4';
 
-const AGENDAMENTOS_INICIAIS = [
+const IMAGEM_PADRAO =
+  'https://lh3.googleusercontent.com/aida/ALJJyrCH5bz19xOVnDRizhhvwJD-I8cLnTPrzoTxf13RsIoRObXJeVzhm04gqvj3603f2QR-yqA3ksO584dwR8atwceny1xZxUbKpGFEAWbK1Coc2XcKzmUm7RlZ-wqvWhhTay_dXgaHam-FgfvrsddDoTvi56dp30jRLyYo5jDU0jZlAAaN45vw7FaDZHLN-YotLmJuvuOgA9wmcAYagq5ZR-Xau-HAWcvs_gq25UYi-4Arra9caxlDBSVLmv9iBJopeA';
+
+const AGENDAMENTOS_EXEMPLO = [
   {
-    id: 1,
+    id: 'demo-1',
     servico: 'Design de Sobrancelhas',
     profissional: 'Maria Clara',
     dataTexto: '12 dez, 2026',
     horario: '14:00',
     status: 'CONFIRMADO',
     grupo: 'proximos',
-    imagem:
-      'https://lh3.googleusercontent.com/aida/ALJJyrCH5bz19xOVnDRizhhvwJD-I8cLnTPrzoTxf13RsIoRObXJeVzhm04gqvj3603f2QR-yqA3ksO584dwR8atwceny1xZxUbKpGFEAWbK1Coc2XcKzmUm7RlZ-wqvWhhTay_dXgaHam-FgfvrsddDoTvi56dp30jRLyYo5jDU0jZlAAaN45vw7FaDZHLN-YotLmJuvuOgA9wmcAYagq5ZR-Xau-HAWcvs_gq25UYi-4Arra9caxlDBSVLmv9iBJopeA',
+    imagem: IMAGEM_PADRAO,
+    demo: true,
   },
   {
-    id: 2,
+    id: 'demo-2',
     servico: 'Lash Design',
     profissional: 'Maria Clara',
     dataTexto: '19 dez, 2026',
@@ -27,9 +30,10 @@ const AGENDAMENTOS_INICIAIS = [
     grupo: 'proximos',
     imagem:
       'https://lh3.googleusercontent.com/aida/ALJJyrAV0CUpcA0rqZ0EFF9s19Q5H4_4V6_zRel-M557WgW6U21yd2v43rIzitn1SmWQKAR6wHQ52SmXy_oTKk_2-Ewv2iz4YWGjA3Owz4_l_NiUXSSo0v8r17hOAZgs0Rt6DC9BNk2nzoIZr5GBZT4Ul8dz1bDM5orSczZOORapMYoJoA_WGBbFzh7aeFgNU_JHoEeQXJoATzAicqg3CpyzSnhbKfc7movEpa9jXHZQC82_wuRbid7L',
+    demo: true,
   },
   {
-    id: 3,
+    id: 'demo-3',
     servico: 'Corte Feminino',
     profissional: 'Beatriz Oliveira',
     dataTexto: '23 dez, 2026',
@@ -38,9 +42,10 @@ const AGENDAMENTOS_INICIAIS = [
     grupo: 'proximos',
     imagem:
       'https://lh3.googleusercontent.com/aida/ALJJyrAQVlaoXnQFRyDcV4WXSXLTKQ-9ISGzGro5_DnmpWNS_Vt1PuaeRKS_WRXdbxWVXU7iwW9cjGNZSUW17C1aiQnxFejwXSrvETk9Wmv7M5hwWio6WRbBA_0Qr5qyWIoQROcmoKMsRY47aDEmW9rbz4thxEvOIP_Pn8LyVADHvG2cPQ9H_kwvAO_5_kL-f1DECdvT-spKjCEXv4hyrKWsPJ4XQUuMRC8sjJ8j1o2Gtr7L6KQH_prIDw4',
+    demo: true,
   },
   {
-    id: 4,
+    id: 'demo-4',
     servico: 'Manicure',
     profissional: 'Beatriz Oliveira',
     dataTexto: '28 nov, 2026',
@@ -49,17 +54,7 @@ const AGENDAMENTOS_INICIAIS = [
     grupo: 'historico',
     imagem:
       'https://lh3.googleusercontent.com/aida/ALJJyrChTjDQr46BYSUYPD-QUCyWDgdinuTWh-Zei2O73kmz6XXhUfTnVApqAN6WPVUWat9o92LmdpI_Bj2VdCrAoPFo79hZ_YKjgUnKf23VRF_alHcPyupmgqofA8bZ5GFMKzu3YTCfkhOslfyPBX5NfShQpOcCcLNhJZ8s64CK95JIkhcbXlOAT05i7IMZ8IC_U5N4BJDry0zt7_GioYe_Jj_GTbE7AjSRbS70nW0z0ZRVNWQnZKGw2D8mLO2g',
-  },
-  {
-    id: 5,
-    servico: 'Design de Sobrancelhas',
-    profissional: 'Maria Clara',
-    dataTexto: '14 nov, 2026',
-    horario: '16:00',
-    status: 'CANCELADO',
-    grupo: 'historico',
-    imagem:
-      'https://lh3.googleusercontent.com/aida/ALJJyrCH5bz19xOVnDRizhhvwJD-I8cLnTPrzoTxf13RsIoRObXJeVzhm04gqvj3603f2QR-yqA3ksO584dwR8atwceny1xZxUbKpGFEAWbK1Coc2XcKzmUm7RlZ-wqvWhhTay_dXgaHam-FgfvrsddDoTvi56dp30jRLyYo5jDU0jZlAAaN45vw7FaDZHLN-YotLmJuvuOgA9wmcAYagq5ZR-Xau-HAWcvs_gq25UYi-4Arra9caxlDBSVLmv9iBJopeA',
+    demo: true,
   },
 ];
 
@@ -103,7 +98,8 @@ function normalizarAgendamento(item) {
     horario: item.horario || item.hora || horaFormatada,
     status: statusUpper,
     grupo: isHistorico ? 'historico' : 'proximos',
-    imagem: item.imagem || item.imagemUrl || AGENDAMENTOS_INICIAIS[0].imagem,
+    imagem: item.imagem || item.imagemUrl || IMAGEM_PADRAO,
+    demo: false,
   };
 }
 
@@ -169,13 +165,19 @@ function renderStatusBadge(status, compact = false) {
   );
 }
 
-export default function MeusAgendamentos({ onNavigate, onRemarcar, token: tokenProp }) {
-  const { token: tokenContexto } = useAuth();
+export default function MeusAgendamentos({
+  onNavigate,
+  onRemarcar,
+  token: tokenProp,
+  usuario: usuarioProp,
+}) {
+  const { token: tokenContexto, usuario: usuarioContexto, encerrarSessao } = useAuth();
   const token = tokenProp || tokenContexto;
+  const usuario = usuarioProp || usuarioContexto;
 
   const [abaAtiva, setAbaAtiva] = useState('proximos');
   const [menuAberto, setMenuAberto] = useState(false);
-  const [agendamentos, setAgendamentos] = useState(AGENDAMENTOS_INICIAIS);
+  const [agendamentos, setAgendamentos] = useState([]);
 
   const [loading, setLoading] = useState(false);
   const [cancelandoId, setCancelandoId] = useState(null);
@@ -189,7 +191,7 @@ export default function MeusAgendamentos({ onNavigate, onRemarcar, token: tokenP
 
       if (!token) {
         if (ativoRef.current) {
-          setAgendamentos(AGENDAMENTOS_INICIAIS);
+          setAgendamentos(AGENDAMENTOS_EXEMPLO);
           setLoading(false);
         }
         return;
@@ -197,22 +199,19 @@ export default function MeusAgendamentos({ onNavigate, onRemarcar, token: tokenP
 
       try {
         const dados = await agendamentosApi.listar(token);
-        if (!ativoRef.current || !dados) return;
+        if (!ativoRef.current) return;
 
-        const lista = Array.isArray(dados.agendamentos)
+        const lista = Array.isArray(dados?.agendamentos)
           ? dados.agendamentos
           : Array.isArray(dados)
           ? dados
-          : null;
+          : [];
 
-        if (lista && lista.length > 0) {
-          setAgendamentos(lista.map(normalizarAgendamento));
-        } else {
-          setAgendamentos(AGENDAMENTOS_INICIAIS);
-        }
-      } catch {
+        setAgendamentos(lista.map(normalizarAgendamento));
+      } catch (err) {
         if (!ativoRef.current) return;
-        setAgendamentos(AGENDAMENTOS_INICIAIS);
+        setAgendamentos([]);
+        setErro(err?.message || 'Não foi possível carregar seus agendamentos.');
       } finally {
         if (ativoRef.current) setLoading(false);
       }
@@ -247,7 +246,19 @@ export default function MeusAgendamentos({ onNavigate, onRemarcar, token: tokenP
     }
   }
 
+  function handleSair() {
+    setMenuAberto(false);
+    if (typeof encerrarSessao === 'function') {
+      encerrarSessao();
+    }
+    irPara('/');
+  }
+
   function handleRemarcar(item) {
+    if (item.demo || !token) {
+      irPara('/auth');
+      return;
+    }
     if (typeof onRemarcar === 'function') {
       onRemarcar(item);
       return;
@@ -258,8 +269,13 @@ export default function MeusAgendamentos({ onNavigate, onRemarcar, token: tokenP
   async function handleCancelar(item) {
     setErro('');
     setSucesso('');
-    setCancelandoId(item.id);
 
+    if (item.demo || !token) {
+      irPara('/auth');
+      return;
+    }
+
+    setCancelandoId(item.id);
     try {
       await agendamentosApi.cancelar(item.id, token);
 
@@ -377,13 +393,23 @@ export default function MeusAgendamentos({ onNavigate, onRemarcar, token: tokenP
               </div>
             </div>
             <div className="pt-gutter-md border-t border-outline-variant">
-              <button
-                type="button"
-                onClick={() => irPara('/entrar')}
-                className="w-full inline-flex items-center justify-center px-gutter-lg py-3 rounded-full bg-surface-container-high text-on-surface border border-outline font-body text-label-lg"
-              >
-                <span>Entrar</span>
-              </button>
+              {usuario ? (
+                <button
+                  type="button"
+                  onClick={handleSair}
+                  className="w-full inline-flex items-center justify-center px-gutter-lg py-3 rounded-full bg-surface-container-high text-on-surface border border-outline font-body text-label-lg"
+                >
+                  <span>Sair ({usuario.nome?.split(' ')[0] || 'Conta'})</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => irPara('/auth')}
+                  className="w-full inline-flex items-center justify-center px-gutter-lg py-3 rounded-full bg-surface-container-high text-on-surface border border-outline font-body text-label-lg"
+                >
+                  <span>Entrar</span>
+                </button>
+              )}
             </div>
           </nav>
         </div>
@@ -457,16 +483,26 @@ export default function MeusAgendamentos({ onNavigate, onRemarcar, token: tokenP
           </nav>
 
           <div className="flex items-center gap-gutter-md shrink-0">
-            <a
-              href="#entrar"
-              onClick={(e) => {
-                e.preventDefault();
-                irPara('/entrar');
-              }}
-              className="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-2.5 rounded-full bg-surface-container-high text-on-surface border border-outline font-body text-label-lg hover:bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-state-change ease-state-change"
-            >
-              <span>Entrar</span>
-            </a>
+            {usuario ? (
+              <button
+                type="button"
+                onClick={handleSair}
+                className="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-2.5 rounded-full bg-surface-container-high text-on-surface border border-outline font-body text-label-lg hover:bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-state-change ease-state-change"
+              >
+                <span>Sair ({usuario.nome?.split(' ')[0] || 'Conta'})</span>
+              </button>
+            ) : (
+              <a
+                href="#entrar"
+                onClick={(e) => {
+                  e.preventDefault();
+                  irPara('/auth');
+                }}
+                className="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-2.5 rounded-full bg-surface-container-high text-on-surface border border-outline font-body text-label-lg hover:bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-state-change ease-state-change"
+              >
+                <span>Entrar</span>
+              </a>
+            )}
 
             <a
               href="#agendar"
@@ -492,10 +528,14 @@ export default function MeusAgendamentos({ onNavigate, onRemarcar, token: tokenP
               </h1>
               <p className="font-body text-body-md text-on-surface-muted text-pretty">
                 <span className="md:hidden">
-                  Gerencie seus próximos horários ou consulte seu histórico.
+                  {token
+                    ? 'Gerencie seus próximos horários ou consulte seu histórico.'
+                    : 'Prévia de agendamentos. Entre para gerenciar os seus horários.'}
                 </span>
                 <span className="hidden md:inline">
-                  Acompanhe seus horários reservados, remarque quando precisar ou consulte seu histórico.
+                  {token
+                    ? 'Acompanhe seus horários reservados, remarque quando precisar ou consulte seu histórico.'
+                    : 'Exibindo agendamentos de demonstração. Faça login para ver e gerenciar sua conta.'}
                 </span>
               </p>
             </div>
@@ -580,7 +620,7 @@ export default function MeusAgendamentos({ onNavigate, onRemarcar, token: tokenP
           ) : (
             <section className="flex flex-col gap-gutter-md">
               {listaVisivel.map((item) => {
-                const podeCancelar = item.grupo === 'proximos' && item.status !== 'CANCELADO';
+                const podeGerenciar = item.grupo === 'proximos' && item.status !== 'CANCELADO';
                 const estaCancelando = cancelandoId === item.id;
 
                 return (
@@ -662,17 +702,22 @@ export default function MeusAgendamentos({ onNavigate, onRemarcar, token: tokenP
                     <div className="grid grid-cols-2 gap-gutter-sm pt-gutter-sm border-t border-outline-variant md:hidden">
                       <button
                         type="button"
+                        disabled={!podeGerenciar}
                         onClick={() => handleRemarcar(item)}
-                        className="inline-flex items-center justify-center gap-gutter-xs py-2 rounded-full bg-surface-container-high text-on-surface border border-outline font-body text-label-md"
+                        className={`inline-flex items-center justify-center gap-gutter-xs py-2 rounded-full border font-body text-label-md ${
+                          podeGerenciar
+                            ? 'bg-surface-container-high text-on-surface border-outline'
+                            : 'bg-surface-container-low text-on-surface-muted border-outline-variant cursor-not-allowed'
+                        }`}
                       >
                         <span>Remarcar</span>
                       </button>
                       <button
                         type="button"
-                        disabled={!podeCancelar || estaCancelando}
+                        disabled={!podeGerenciar || estaCancelando}
                         onClick={() => handleCancelar(item)}
                         className={`inline-flex items-center justify-center gap-gutter-xs py-2 rounded-full border font-body text-label-md ${
-                          podeCancelar
+                          podeGerenciar
                             ? 'bg-surface text-on-primary-container border-outline-variant'
                             : 'bg-surface-container-low text-on-surface-muted border-outline-variant cursor-not-allowed'
                         }`}
@@ -685,8 +730,13 @@ export default function MeusAgendamentos({ onNavigate, onRemarcar, token: tokenP
                     <div className="hidden md:flex flex-wrap items-center gap-gutter-sm pt-gutter-sm lg:pt-0 border-t lg:border-t-0 border-outline-variant shrink-0">
                       <button
                         type="button"
+                        disabled={!podeGerenciar}
                         onClick={() => handleRemarcar(item)}
-                        className="inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-2.5 rounded-full bg-surface-container-high text-on-surface border border-outline font-body text-label-md hover:bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-state-change ease-state-change"
+                        className={`inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-2.5 rounded-full border font-body text-label-md transition-colors duration-state-change ease-state-change ${
+                          podeGerenciar
+                            ? 'bg-surface-container-high text-on-surface border-outline hover:bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+                            : 'bg-surface-container-low text-on-surface-muted border-outline-variant cursor-not-allowed'
+                        }`}
                       >
                         <span
                           className="material-symbols-outlined text-title-md"
@@ -698,10 +748,10 @@ export default function MeusAgendamentos({ onNavigate, onRemarcar, token: tokenP
                       </button>
                       <button
                         type="button"
-                        disabled={!podeCancelar || estaCancelando}
+                        disabled={!podeGerenciar || estaCancelando}
                         onClick={() => handleCancelar(item)}
                         className={`inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-2.5 rounded-full border font-body text-label-md transition-colors duration-state-change ease-state-change ${
-                          podeCancelar
+                          podeGerenciar
                             ? 'bg-surface text-on-primary-container border-outline-variant hover:bg-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
                             : 'bg-surface-container-low text-on-surface-muted border-outline-variant cursor-not-allowed'
                         }`}
