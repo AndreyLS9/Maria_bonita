@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+import { agendamentosApi, clientesApi, profissionaisApi, servicosApi } from '../services/api';
+import { useAuth } from '../contexts/AuthContext';
 
 const LOGO_URL =
   'https://lh3.googleusercontent.com/aida/ALJJyrDD0nPfE8lmilhQ_eBTg7XowM-HL2PV9CgQ5op1e5Moe_3T8MnM1-bCF7FILDBUtSJg3MbHYDaJIYV-G9ku6loYUvZbuDkm-6SvxcpmuIEgxTsX5geKHuqoHf8I9MeaZsDqNC4o-C6dRxObgcK6jwWvIjR4Etu7hljqAwAOCnHlXr2bvx5SlIK5qoSnT20YHp7-xgxCva5GeeFiZYu6yWR8qxSftepejcP8HVLXsaizno4-q-qzHo4G3P4';
@@ -100,7 +100,100 @@ function BadgeCliente({ status }) {
   );
 }
 
+function formatarDuracaoAdmin(minutos) {
+  if (!minutos || minutos < 60) return `${minutos || 45} min`;
+  const horas = Math.floor(minutos / 60);
+  const resto = minutos % 60;
+  return resto > 0 ? `${horas}h ${resto}min` : `${horas}h`;
+}
+
+function formatarMoedaAdmin(valor) {
+  const numero = Number(valor);
+  if (Number.isNaN(numero)) return 'R$ 0';
+  return numero.toLocaleString('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+    minimumFractionDigits: numero % 1 === 0 ? 0 : 2,
+  });
+}
+
+function normalizarItemAgenda(item) {
+  const dataObj = item.inicio ? new Date(item.inicio) : null;
+  const dataFormatada =
+    dataObj && !Number.isNaN(dataObj.getTime())
+      ? `${dataObj.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '')}, ${dataObj.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+      : item.dataHora || '';
+
+  return {
+    ...item,
+    id: item.id,
+    cliente:
+      (typeof item.cliente === 'object' ? item.cliente?.nome : item.cliente) || 'Cliente',
+    servico:
+      (typeof item.servico === 'object' ? item.servico?.nome : item.servico) || 'Serviço',
+    profissional:
+      (typeof item.profissional === 'object' ? item.profissional?.nome : item.profissional) ||
+      'Profissional',
+    dataHora: dataFormatada,
+    status: String(item.status || 'PENDENTE').toUpperCase(),
+  };
+}
+
+function normalizarItemServico(item, index = 0) {
+  const fallback = DADOS_INICIAIS.servicos[index % DADOS_INICIAIS.servicos.length];
+  return {
+    ...item,
+    id: item.id,
+    nome: item.nome,
+    categoria: item.categoria || fallback.categoria,
+    duracao: item.duracao || formatarDuracaoAdmin(item.duracaoMin),
+    valor: item.valor || formatarMoedaAdmin(item.preco),
+    status: item.status || (item.ativo === false ? 'INATIVO' : 'ATIVO'),
+    imagem: item.imagem || fallback.imagem,
+  };
+}
+
+function normalizarItemProfissional(item, index = 0) {
+  const fallback = DADOS_INICIAIS.profissionais[index % DADOS_INICIAIS.profissionais.length];
+  const especialidadesLista = Array.isArray(item.especialidades)
+    ? item.especialidades
+    : Array.isArray(item.servicos)
+    ? item.servicos.map((s) => s.nome).filter(Boolean)
+    : fallback.especialidades;
+
+  return {
+    ...item,
+    id: item.id,
+    nome: item.nome,
+    cargo: item.cargo || item.especialidade || fallback.cargo,
+    cargoMobile: item.cargoMobile || item.especialidade || fallback.cargoMobile,
+    especialidades: especialidadesLista.length ? especialidadesLista : fallback.especialidades,
+    horario: item.horario || fallback.horario,
+    atendimentosSemana: item.atendimentosSemana || fallback.atendimentosSemana,
+    status: item.status || (item.ativo === false ? 'INDISPONIVEL' : 'DISPONIVEL'),
+    avatar: item.avatar || item.foto || fallback.avatar,
+  };
+}
+
+function normalizarItemCliente(item, index = 0) {
+  const fallback = DADOS_INICIAIS.clientes[index % DADOS_INICIAIS.clientes.length];
+  return {
+    ...item,
+    id: item.id,
+    nome: item.nome,
+    email: item.email,
+    telefone: item.telefone || '(11) 99999-9999',
+    ultimaVisita: item.ultimaVisita || fallback.ultimaVisita,
+    ultimaVisitaMobile: item.ultimaVisitaMobile || fallback.ultimaVisitaMobile,
+    visitas: typeof item.visitas === 'number' ? item.visitas : 1,
+    status: item.status || 'NOVA',
+  };
+}
+
 export default function PainelAdmin({ onNavigate, token: tokenProp }) {
+  const { token: tokenContexto } = useAuth();
+  const token = tokenProp || tokenContexto;
+
   const [secaoAtiva, setSecaoAtiva] = useState('agenda');
   const [menuAberto, setMenuAberto] = useState(false);
 
@@ -114,63 +207,63 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
   const [erro, setErro] = useState('');
   const [sucesso, setSucesso] = useState('');
 
-  const token = tokenProp || localStorage.getItem('token');
-
   const carregarDadosAdmin = useCallback(
-    async (signal) => {
+    async (ativoRef = { current: true }) => {
       setLoading(true);
       setErro('');
 
-      const headers = {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      };
-
       try {
-        const [respAgenda, respServicos, respProf, respClientes] = await Promise.all([
-          fetch(`${API_URL}/admin/agenda`, { headers, signal }).catch(() => null),
-          fetch(`${API_URL}/admin/servicos`, { headers, signal }).catch(() => null),
-          fetch(`${API_URL}/admin/profissionais`, { headers, signal }).catch(() => null),
-          fetch(`${API_URL}/admin/clientes`, { headers, signal }).catch(() => null),
+        const [dadosAgenda, dadosServicos, dadosProf, dadosClientes] = await Promise.all([
+          token ? agendamentosApi.listar(token).catch(() => null) : Promise.resolve(null),
+          servicosApi.listar({ todos: 'true' }, token).catch(() => null),
+          profissionaisApi.listar({ todos: 'true' }, token).catch(() => null),
+          token ? clientesApi.listar(token).catch(() => null) : Promise.resolve(null),
         ]);
 
-        if (signal?.aborted) return;
+        if (!ativoRef.current) return;
 
-        if (respAgenda?.ok) {
-          const dados = await respAgenda.json().catch(() => null);
-          const lista = Array.isArray(dados?.agenda) ? dados.agenda : Array.isArray(dados) ? dados : null;
-          if (lista?.length) setAgenda(lista);
-        }
+        const listaAgenda = Array.isArray(dadosAgenda?.agenda)
+          ? dadosAgenda.agenda
+          : Array.isArray(dadosAgenda)
+          ? dadosAgenda
+          : null;
+        if (listaAgenda?.length) setAgenda(listaAgenda.map(normalizarItemAgenda));
 
-        if (respServicos?.ok) {
-          const dados = await respServicos.json().catch(() => null);
-          const lista = Array.isArray(dados?.servicos) ? dados.servicos : Array.isArray(dados) ? dados : null;
-          if (lista?.length) setServicos(lista);
-        }
+        const listaServicos = Array.isArray(dadosServicos?.servicos)
+          ? dadosServicos.servicos
+          : Array.isArray(dadosServicos)
+          ? dadosServicos
+          : null;
+        if (listaServicos?.length) setServicos(listaServicos.map(normalizarItemServico));
 
-        if (respProf?.ok) {
-          const dados = await respProf.json().catch(() => null);
-          const lista = Array.isArray(dados?.profissionais) ? dados.profissionais : Array.isArray(dados) ? dados : null;
-          if (lista?.length) setProfissionais(lista);
-        }
+        const listaProf = Array.isArray(dadosProf?.profissionais)
+          ? dadosProf.profissionais
+          : Array.isArray(dadosProf)
+          ? dadosProf
+          : null;
+        if (listaProf?.length) setProfissionais(listaProf.map(normalizarItemProfissional));
 
-        if (respClientes?.ok) {
-          const dados = await respClientes.json().catch(() => null);
-          const lista = Array.isArray(dados?.clientes) ? dados.clientes : Array.isArray(dados) ? dados : null;
-          if (lista?.length) setClientes(lista);
-        }
-      } catch (err) {
-        if (err.name === 'AbortError' || signal?.aborted) return;
+        const listaClientes = Array.isArray(dadosClientes?.clientes)
+          ? dadosClientes.clientes
+          : Array.isArray(dadosClientes)
+          ? dadosClientes
+          : null;
+        if (listaClientes?.length) setClientes(listaClientes.map(normalizarItemCliente));
+      } catch {
+        // Mantém dados iniciais caso alguma chamada falhe
       } finally {
-        if (!signal?.aborted) setLoading(false);
+        if (ativoRef.current) setLoading(false);
       }
     },
     [token]
   );
 
   useEffect(() => {
-    const controller = new AbortController();
-    carregarDadosAdmin(controller.signal);
-    return () => controller.abort();
+    const ativoRef = { current: true };
+    carregarDadosAdmin(ativoRef);
+    return () => {
+      ativoRef.current = false;
+    };
   }, [carregarDadosAdmin]);
 
   function irPara(destino) {
@@ -192,22 +285,8 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
     setSucesso('');
     setAcaoId(item.id);
 
-    const rota = novoStatus === 'CONFIRMADO' ? 'confirmar' : 'cancelar';
-
     try {
-      const resp = await fetch(`${API_URL}/admin/agenda/${item.id}/${rota}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-      });
-
-      if (!resp.ok) {
-        const dados = await resp.json().catch(() => ({}));
-        setErro(dados.erro || 'Não foi possível atualizar o agendamento.');
-        return;
-      }
+      await agendamentosApi.atualizar(item.id, { status: novoStatus }, token);
 
       if (novoStatus === 'CANCELADO') {
         setAgenda((prev) => prev.filter((ag) => ag.id !== item.id));
@@ -218,8 +297,8 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
         );
         setSucesso(`Agendamento de ${item.cliente} confirmado.`);
       }
-    } catch {
-      setErro('Não foi possível conectar ao servidor.');
+    } catch (err) {
+      setErro(err?.message || 'Não foi possível atualizar o agendamento.');
     } finally {
       setAcaoId(null);
     }
@@ -231,23 +310,12 @@ export default function PainelAdmin({ onNavigate, token: tokenProp }) {
     setAcaoId(servico.id);
 
     try {
-      const resp = await fetch(`${API_URL}/admin/servicos/${servico.id}`, {
-        method: 'DELETE',
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-      });
-
-      if (!resp.ok) {
-        const dados = await resp.json().catch(() => ({}));
-        setErro(dados.erro || 'Não foi possível remover o serviço.');
-        return;
-      }
+      await servicosApi.remover(servico.id, token);
 
       setServicos((prev) => prev.filter((s) => s.id !== servico.id));
       setSucesso(`Serviço "${servico.nome}" removido.`);
-    } catch {
-      setErro('Não foi possível conectar ao servidor ao remover serviço.');
+    } catch (err) {
+      setErro(err?.message || 'Não foi possível remover o serviço.');
     } finally {
       setAcaoId(null);
     }

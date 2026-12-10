@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+import { profissionaisApi, servicosApi } from '../services/api';
+import { useAuth } from '../contexts/AuthContext';
 
 const HERO_SLIDES = [
   {
@@ -124,6 +124,9 @@ function formatarPreco(valor) {
 }
 
 export default function Home({ onNavigate, token: tokenProp }) {
+  const { token: tokenContexto, usuario, isAuthenticated, isAdmin, logout } = useAuth();
+  const token = tokenProp || tokenContexto;
+
   const [menuAberto, setMenuAberto] = useState(false);
   const [heroSlide, setHeroSlide] = useState(0);
   const [servicoSlide, setServicoSlide] = useState(0);
@@ -134,34 +137,17 @@ export default function Home({ onNavigate, token: tokenProp }) {
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState('');
 
-  const token = tokenProp || localStorage.getItem('token');
-
   useEffect(() => {
     let ativo = true;
-    const controller = new AbortController();
 
     async function carregarDadosVitrine() {
       setLoading(true);
       setErro('');
 
-      const headers = {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      };
-
       try {
-        const [resServicos, resProfissionais] = await Promise.all([
-          fetch(`${API_URL}/servicos`, { headers, signal: controller.signal }),
-          fetch(`${API_URL}/profissionais`, { headers, signal: controller.signal }),
-        ]);
-
-        if (!resServicos.ok || !resProfissionais.ok) {
-          throw new Error('Não foi possível sincronizar os dados mais recentes com o servidor.');
-        }
-
         const [dadosServicos, dadosProfissionais] = await Promise.all([
-          resServicos.json(),
-          resProfissionais.json(),
+          servicosApi.listar({}, token),
+          profissionaisApi.listar({}, token),
         ]);
 
         if (!ativo) return;
@@ -191,9 +177,9 @@ export default function Home({ onNavigate, token: tokenProp }) {
             }))
           );
         }
-      } catch (err) {
-        if (err.name === 'AbortError' || !ativo) return;
-        setErro('Exibindo catálogo de referência — verifique a conexão com a API para dados em tempo real.');
+      } catch {
+        if (!ativo) return;
+        setErro('A apresentar catálogo de referência — verifique a ligação à API para dados em tempo real.');
       } finally {
         if (ativo) setLoading(false);
       }
@@ -203,7 +189,6 @@ export default function Home({ onNavigate, token: tokenProp }) {
 
     return () => {
       ativo = false;
-      controller.abort();
     };
   }, [token]);
 
@@ -217,6 +202,12 @@ export default function Home({ onNavigate, token: tokenProp }) {
       const alvo = document.querySelector(destino);
       if (alvo) alvo.scrollIntoView({ behavior: 'smooth' });
     }
+  }
+
+  function sairDaConta() {
+    logout();
+    setMenuAberto(false);
+    irPara('/');
   }
 
   const maxServicoSlide = Math.max(0, servicos.length - 1);
@@ -264,13 +255,35 @@ export default function Home({ onNavigate, token: tokenProp }) {
           </nav>
 
           <div className="flex items-center gap-2 md:gap-gutter-md shrink-0">
-            <button
-              type="button"
-              onClick={() => irPara('/login')}
-              className="hidden md:inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-2.5 rounded-full bg-surface-container-high text-on-surface border border-outline font-body text-label-lg hover:bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-state-change ease-state-change"
-            >
-              <span>Entrar</span>
-            </button>
+            {isAuthenticated ? (
+              <>
+                <span className="hidden lg:inline font-body text-body-sm text-on-surface-muted">
+                  Olá, {usuario?.nome?.split(' ')[0] || 'Cliente'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => irPara(isAdmin ? '/admin' : '/meus-agendamentos')}
+                  className="hidden md:inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-2.5 rounded-full bg-surface-container-high text-on-surface border border-outline font-body text-label-lg hover:bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-state-change ease-state-change"
+                >
+                  <span>{isAdmin ? 'Painel Admin' : 'Meus agendamentos'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={sairDaConta}
+                  className="hidden md:inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-2.5 rounded-full text-on-surface-muted hover:text-on-surface font-body text-label-md transition-colors duration-state-change ease-state-change"
+                >
+                  <span>Sair</span>
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => irPara('/login')}
+                className="hidden md:inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-2.5 rounded-full bg-surface-container-high text-on-surface border border-outline font-body text-label-lg hover:bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-state-change ease-state-change"
+              >
+                <span>Entrar</span>
+              </button>
+            )}
 
             <button
               type="button"

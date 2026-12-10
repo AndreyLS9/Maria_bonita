@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+import { clientesApi } from '../services/api';
+import { useAuth } from '../contexts/AuthContext';
 
 const BANNER_DESKTOP =
   'https://lh3.googleusercontent.com/aida/ALJJyrDpfgnk9KVzqQN0M3qfu-N_cXiM6mIy9ZObk9XmlfhRUofI418Fc291vOSgpL6W0Ng6MwW0t2rXSo_hNuWt4pu5ugu5GyWMr-_ZaLZa8O8blmxs4FzadlbM0spMgpLW2_Yo6YsZq2kasoGe_1-xh5HfxBs4UZprzVnR00Jjt3DJM-skEUPuHFoOl9olUT40ToZOI8fDVfSckgPjYnYghHMCEuaUP-hJGJJGDSsv1gz1M5u6aybv1A';
@@ -43,7 +43,7 @@ export default function Auth({ onNavigate, onAuthSuccess, token: tokenProp, init
   const [erro, setErro] = useState('');
   const [sucesso, setSucesso] = useState('');
 
-  const token = tokenProp || localStorage.getItem('token');
+  const { aplicarSessao, login: loginContexto, registrar: registrarContexto } = useAuth();
 
   useEffect(() => {
     const digitos = cadCep.replace(/\D/g, '');
@@ -59,40 +59,25 @@ export default function Auth({ onNavigate, onAuthSuccess, token: tokenProp, init
     }
 
     let ativo = true;
-    const controller = new AbortController();
 
     async function consultarCep() {
       setCepStatus('loading');
-      setCepMensagem('Buscando endereço...');
+      setCepMensagem('A buscar morada...');
 
       try {
-        const headers = {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        };
-        const resp = await fetch(`https://viacep.com.br/ws/${digitos}/json/`, {
-          headers,
-          signal: controller.signal,
-        });
-        if (!resp.ok) throw new Error('Falha ao consultar o ViaCEP.');
-        const dados = await resp.json();
+        const dados = await clientesApi.buscarCep(digitos);
         if (!ativo) return;
-
-        if (dados.erro) {
-          setCepStatus('error');
-          setCepMensagem('CEP não encontrado');
-          return;
-        }
 
         setCadRua(dados.logradouro || '');
         setCadBairro(dados.bairro || '');
-        setCadCidade(dados.localidade || '');
+        setCadCidade(dados.cidade || dados.localidade || '');
         setCadUf((dados.uf || '').toUpperCase());
         setCepStatus('success');
-        setCepMensagem('Endereço preenchido');
+        setCepMensagem('Morada preenchida');
       } catch (err) {
-        if (err.name === 'AbortError' || !ativo) return;
+        if (!ativo) return;
         setCepStatus('error');
-        setCepMensagem('Não foi possível buscar o CEP');
+        setCepMensagem(err?.message || 'Não foi possível buscar o CEP');
       }
     }
 
@@ -100,9 +85,8 @@ export default function Auth({ onNavigate, onAuthSuccess, token: tokenProp, init
 
     return () => {
       ativo = false;
-      controller.abort();
     };
-  }, [cadCep, token]);
+  }, [cadCep]);
 
   function trocarAba(novaAba) {
     setAbaAtiva(novaAba);
@@ -118,11 +102,8 @@ export default function Auth({ onNavigate, onAuthSuccess, token: tokenProp, init
   }
 
   function concluirAutenticacao(dados, destinoPadrao = '/agendar') {
-    if (dados?.token) {
-      localStorage.setItem('token', dados.token);
-    }
-    if (dados?.usuario) {
-      localStorage.setItem('usuario', JSON.stringify(dados.usuario));
+    if (dados?.token || dados?.usuario) {
+      aplicarSessao(dados?.token || '', dados?.usuario || null);
     }
     if (typeof onAuthSuccess === 'function') {
       onAuthSuccess(dados);
@@ -139,36 +120,21 @@ export default function Auth({ onNavigate, onAuthSuccess, token: tokenProp, init
     setSucesso('');
 
     if (!loginEmail.trim() || !loginSenha.trim()) {
-      setErro('Informe seu e-mail e sua senha para entrar.');
+      setErro('Informe o seu e-mail e a sua palavra-passe para entrar.');
       return;
     }
 
     setLoading(true);
     try {
-      const headers = {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      };
-
-      const resp = await fetch(`${API_URL}/auth/login`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          email: loginEmail.trim(),
-          senha: loginSenha,
-        }),
+      const dados = await loginContexto({
+        email: loginEmail.trim(),
+        senha: loginSenha,
       });
 
-      const dados = await resp.json().catch(() => ({}));
-      if (!resp.ok) {
-        setErro(dados.erro || 'E-mail ou senha incorretos. Confira seus dados e tente novamente.');
-        return;
-      }
-
-      setSucesso('Login realizado com sucesso! Redirecionando...');
+      setSucesso('Login efetuado com sucesso! A redirecionar...');
       concluirAutenticacao(dados, '/agendar');
-    } catch {
-      setErro('Não foi possível conectar ao servidor. Tente novamente em instantes.');
+    } catch (err) {
+      setErro(err?.message || 'E-mail ou palavra-passe incorretos. Confira os dados e tente novamente.');
     } finally {
       setLoading(false);
     }
@@ -180,47 +146,32 @@ export default function Auth({ onNavigate, onAuthSuccess, token: tokenProp, init
     setSucesso('');
 
     if (!cadNome.trim() || !cadEmail.trim() || !cadSenha) {
-      setErro('Preencha nome completo, e-mail e senha para criar sua conta.');
+      setErro('Preencha nome completo, e-mail e palavra-passe para criar a sua conta.');
       return;
     }
     if (cadSenha.length < 6) {
-      setErro('A senha deve ter pelo menos 6 caracteres.');
+      setErro('A palavra-passe deve ter pelo menos 6 caracteres.');
       return;
     }
 
     setLoading(true);
     try {
-      const headers = {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      };
-
-      const resp = await fetch(`${API_URL}/auth/register`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          nome: cadNome.trim(),
-          email: cadEmail.trim(),
-          telefone: cadTelefone.trim() || null,
-          senha: cadSenha,
-          cep: cadCep.replace(/\D/g, '') || null,
-          logradouro: cadRua.trim() || null,
-          bairro: cadBairro.trim() || null,
-          cidade: cadCidade.trim() || null,
-          uf: cadUf.trim() || null,
-        }),
+      const dados = await registrarContexto({
+        nome: cadNome.trim(),
+        email: cadEmail.trim(),
+        telefone: cadTelefone.trim() || null,
+        senha: cadSenha,
+        cep: cadCep.replace(/\D/g, '') || null,
+        logradouro: cadRua.trim() || null,
+        bairro: cadBairro.trim() || null,
+        cidade: cadCidade.trim() || null,
+        uf: cadUf.trim() || null,
       });
 
-      const dados = await resp.json().catch(() => ({}));
-      if (!resp.ok) {
-        setErro(dados.erro || 'Não foi possível criar a conta. Verifique os dados informados.');
-        return;
-      }
-
-      setSucesso('Conta criada com sucesso! Redirecionando...');
+      setSucesso('Conta criada com sucesso! A redirecionar...');
       concluirAutenticacao(dados, '/agendar');
-    } catch {
-      setErro('Não foi possível conectar ao servidor. Tente novamente em instantes.');
+    } catch (err) {
+      setErro(err?.message || 'Não foi possível criar a conta. Verifique os dados informados.');
     } finally {
       setLoading(false);
     }

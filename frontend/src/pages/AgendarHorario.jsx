@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+import { agendamentosApi, profissionaisApi, servicosApi } from '../services/api';
+import { useAuth } from '../contexts/AuthContext';
 
 const LOGO_URL =
   'https://lh3.googleusercontent.com/aida/ALJJyrDD0nPfE8lmilhQ_eBTg7XowM-HL2PV9CgQ5op1e5Moe_3T8MnM1-bCF7FILDBUtSJg3MbHYDaJIYV-G9ku6loYUvZbuDkm-6SvxcpmuIEgxTsX5geKHuqoHf8I9MeaZsDqNC4o-C6dRxObgcK6jwWvIjR4Etu7hljqAwAOCnHlXr2bvx5SlIK5qoSnT20YHp7-xgxCva5GeeFiZYu6yWR8qxSftepejcP8HVLXsaizno4-q-qzHo4G3P4';
@@ -79,10 +79,18 @@ export default function AgendarHorario({
   onNavigate,
   onConfirmSchedule,
   token: tokenProp,
-  servico = SERVICO_PADRAO,
-  profissional = PROFISSIONAL_PADRAO,
+  servico: servicoProp,
+  profissional: profissionalProp,
+  estadoInicial,
 }) {
+  const { token: tokenContexto } = useAuth();
+  const token = tokenProp || tokenContexto;
+
   const [menuAberto, setMenuAberto] = useState(false);
+  const [servico, setServico] = useState(servicoProp || estadoInicial?.servico || SERVICO_PADRAO);
+  const [profissional, setProfissional] = useState(
+    profissionalProp || estadoInicial?.profissional || PROFISSIONAL_PADRAO
+  );
   const [selectedDay, setSelectedDay] = useState(12);
   const [selectedTime, setSelectedTime] = useState('14:00');
   const [horarios, setHorarios] = useState(HORARIOS_PADRAO);
@@ -92,7 +100,51 @@ export default function AgendarHorario({
   const [erro, setErro] = useState('');
   const [sucesso, setSucesso] = useState('');
 
-  const token = tokenProp || localStorage.getItem('token');
+  useEffect(() => {
+    if (servicoProp || estadoInicial?.servico) {
+      setServico(servicoProp || estadoInicial.servico);
+    }
+    if (profissionalProp || estadoInicial?.profissional) {
+      setProfissional(profissionalProp || estadoInicial.profissional);
+    }
+  }, [servicoProp, profissionalProp, estadoInicial]);
+
+  useEffect(() => {
+    let ativo = true;
+
+    async function carregarCatalogoPadrao() {
+      try {
+        const [listaServicos, listaProfissionais] = await Promise.all([
+          servicosApi.listar({}, token),
+          profissionaisApi.listar({}, token),
+        ]);
+        if (!ativo) return;
+
+        if (!servicoProp && !estadoInicial?.servico && Array.isArray(listaServicos) && listaServicos.length > 0) {
+          const encontrado = listaServicos.find((s) => s.id === servico?.id) || listaServicos[0];
+          setServico((atual) => ({ ...SERVICO_PADRAO, ...atual, ...encontrado }));
+        }
+
+        if (
+          !profissionalProp &&
+          !estadoInicial?.profissional &&
+          Array.isArray(listaProfissionais) &&
+          listaProfissionais.length > 0
+        ) {
+          const encontrada =
+            listaProfissionais.find((p) => p.id === profissional?.id) || listaProfissionais[0];
+          setProfissional((atual) => ({ ...PROFISSIONAL_PADRAO, ...atual, ...encontrada }));
+        }
+      } catch {
+        // Mantém serviço e profissional padrão caso a API não responda
+      }
+    }
+
+    carregarCatalogoPadrao();
+    return () => {
+      ativo = false;
+    };
+  }, [token, servicoProp, profissionalProp, estadoInicial]);
 
   const diaSelecionadoObj = useMemo(
     () => DIAS_DEZEMBRO_2026.find((d) => d.day === selectedDay) || DIAS_DEZEMBRO_2026[11],
@@ -106,35 +158,28 @@ export default function AgendarHorario({
 
   useEffect(() => {
     let ativo = true;
-    const controller = new AbortController();
 
     async function carregarDisponibilidade() {
       setLoadingSlots(true);
       setErro('');
 
       const dataIso = formatarDataIso(selectedDay);
-      const params = new URLSearchParams({
-        data: dataIso,
-        ...(profissional?.id ? { profissionalId: String(profissional.id) } : {}),
-        ...(servico?.id ? { servicoId: String(servico.id) } : {}),
-      });
 
       try {
-        const resp = await fetch(`${API_URL}/agendamentos/disponibilidade?${params.toString()}`, {
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          signal: controller.signal,
-        });
+        const dados = profissional?.id && servico?.id
+          ? await profissionaisApi.horariosDisponiveis(profissional.id, {
+              data: dataIso,
+              servicoId: servico.id,
+            })
+          : await agendamentosApi.disponibilidade(
+              {
+                data: dataIso,
+                ...(profissional?.id ? { profissionalId: profissional.id } : {}),
+                ...(servico?.id ? { servicoId: servico.id } : {}),
+              },
+              token
+            );
 
-        if (!ativo) return;
-
-        if (!resp.ok) {
-          setHorarios(HORARIOS_PADRAO);
-          return;
-        }
-
-        const dados = await resp.json().catch(() => null);
         if (!ativo || !dados) return;
 
         const listaSlots = Array.isArray(dados.horarios)
@@ -161,8 +206,8 @@ export default function AgendarHorario({
         } else {
           setHorarios(HORARIOS_PADRAO);
         }
-      } catch (err) {
-        if (err.name === 'AbortError' || !ativo) return;
+      } catch {
+        if (!ativo) return;
         setHorarios(HORARIOS_PADRAO);
       } finally {
         if (ativo) setLoadingSlots(false);
@@ -173,7 +218,6 @@ export default function AgendarHorario({
 
     return () => {
       ativo = false;
-      controller.abort();
     };
   }, [selectedDay, profissional?.id, servico?.id, token]);
 
@@ -193,43 +237,34 @@ export default function AgendarHorario({
       return;
     }
 
-    const payload = {
-      servicoId: servico?.id ?? null,
-      profissionalId: profissional?.id ?? null,
-      data: formatarDataIso(selectedDay),
-      horario: selectedTime,
-      servico,
-      profissional,
-    };
-
-    if (typeof onConfirmSchedule === 'function') {
-      onConfirmSchedule(payload);
+    if (!token) {
+      setErro('Faça login para confirmar o seu agendamento.');
+      if (typeof onNavigate === 'function') {
+        onNavigate('/auth', { aba: 'entrar' });
+      }
       return;
     }
 
+    const dataIso = formatarDataIso(selectedDay);
+    const payloadBackend = {
+      servicoId: servico?.id ? Number(servico.id) : null,
+      profissionalId: profissional?.id ? Number(profissional.id) : null,
+      data: dataIso,
+      hora: selectedTime,
+    };
+
     setSubmitting(true);
     try {
-      const resp = await fetch(`${API_URL}/agendamentos`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify(payload),
-      });
-
-      const dados = await resp.json().catch(() => ({}));
-      if (!resp.ok) {
-        setErro(dados.erro || 'Não foi possível reservar o horário selecionado.');
-        return;
+      const criado = await agendamentosApi.criar(payloadBackend, token);
+      if (typeof onConfirmSchedule === 'function') {
+        onConfirmSchedule({ ...payloadBackend, horario: selectedTime, servico, profissional, criado });
       }
-
       setSucesso('Horário reservado com sucesso!');
       if (typeof onNavigate === 'function') {
         onNavigate('/meus-agendamentos');
       }
-    } catch {
-      setErro('Não foi possível conectar ao servidor. Tente novamente.');
+    } catch (err) {
+      setErro(err?.message || 'Não foi possível reservar o horário selecionado.');
     } finally {
       setSubmitting(false);
     }

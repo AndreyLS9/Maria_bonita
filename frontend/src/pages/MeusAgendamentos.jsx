@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+import { agendamentosApi } from '../services/api';
+import { useAuth } from '../contexts/AuthContext';
 
 const LOGO_URL =
   'https://lh3.googleusercontent.com/aida/ALJJyrDD0nPfE8lmilhQ_eBTg7XowM-HL2PV9CgQ5op1e5Moe_3T8MnM1-bCF7FILDBUtSJg3MbHYDaJIYV-G9ku6loYUvZbuDkm-6SvxcpmuIEgxTsX5geKHuqoHf8I9MeaZsDqNC4o-C6dRxObgcK6jwWvIjR4Etu7hljqAwAOCnHlXr2bvx5SlIK5qoSnT20YHp7-xgxCva5GeeFiZYu6yWR8qxSftepejcP8HVLXsaizno4-q-qzHo4G3P4';
@@ -71,12 +71,36 @@ function normalizarAgendamento(item) {
     statusUpper === 'CONCLUÍDO' ||
     statusUpper === 'CANCELADO';
 
+  const inicioDate = item.inicio ? new Date(item.inicio) : null;
+  const dataFormatada =
+    inicioDate && !Number.isNaN(inicioDate.getTime())
+      ? inicioDate.toLocaleDateString('pt-BR', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        })
+      : '';
+  const horaFormatada =
+    inicioDate && !Number.isNaN(inicioDate.getTime())
+      ? inicioDate.toLocaleTimeString('pt-BR', {
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : '';
+
   return {
     id: item.id,
-    servico: item.servico || item.servicoNome || item.nomeServico || 'Serviço',
-    profissional: item.profissional || item.profissionalNome || 'Profissional',
-    dataTexto: item.dataTexto || item.data || '',
-    horario: item.horario || item.hora || '',
+    servico:
+      (typeof item.servico === 'object' ? item.servico?.nome : item.servico) ||
+      item.servicoNome ||
+      item.nomeServico ||
+      'Serviço',
+    profissional:
+      (typeof item.profissional === 'object' ? item.profissional?.nome : item.profissional) ||
+      item.profissionalNome ||
+      'Profissional',
+    dataTexto: item.dataTexto || item.data || dataFormatada,
+    horario: item.horario || item.hora || horaFormatada,
     status: statusUpper,
     grupo: isHistorico ? 'historico' : 'proximos',
     imagem: item.imagem || item.imagemUrl || AGENDAMENTOS_INICIAIS[0].imagem,
@@ -146,6 +170,9 @@ function renderStatusBadge(status, compact = false) {
 }
 
 export default function MeusAgendamentos({ onNavigate, onRemarcar, token: tokenProp }) {
+  const { token: tokenContexto } = useAuth();
+  const token = tokenProp || tokenContexto;
+
   const [abaAtiva, setAbaAtiva] = useState('proximos');
   const [menuAberto, setMenuAberto] = useState(false);
   const [agendamentos, setAgendamentos] = useState(AGENDAMENTOS_INICIAIS);
@@ -155,30 +182,22 @@ export default function MeusAgendamentos({ onNavigate, onRemarcar, token: tokenP
   const [erro, setErro] = useState('');
   const [sucesso, setSucesso] = useState('');
 
-  const token = tokenProp || localStorage.getItem('token');
-
   const carregarAgendamentos = useCallback(
-    async (signal) => {
+    async (ativoRef = { current: true }) => {
       setLoading(true);
       setErro('');
 
-      try {
-        const resp = await fetch(`${API_URL}/agendamentos/meus`, {
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          signal,
-        });
-
-        if (signal?.aborted) return;
-
-        if (!resp.ok) {
+      if (!token) {
+        if (ativoRef.current) {
           setAgendamentos(AGENDAMENTOS_INICIAIS);
-          return;
+          setLoading(false);
         }
+        return;
+      }
 
-        const dados = await resp.json().catch(() => null);
-        if (signal?.aborted || !dados) return;
+      try {
+        const dados = await agendamentosApi.listar(token);
+        if (!ativoRef.current || !dados) return;
 
         const lista = Array.isArray(dados.agendamentos)
           ? dados.agendamentos
@@ -191,20 +210,22 @@ export default function MeusAgendamentos({ onNavigate, onRemarcar, token: tokenP
         } else {
           setAgendamentos(AGENDAMENTOS_INICIAIS);
         }
-      } catch (err) {
-        if (err.name === 'AbortError' || signal?.aborted) return;
+      } catch {
+        if (!ativoRef.current) return;
         setAgendamentos(AGENDAMENTOS_INICIAIS);
       } finally {
-        if (!signal?.aborted) setLoading(false);
+        if (ativoRef.current) setLoading(false);
       }
     },
     [token]
   );
 
   useEffect(() => {
-    const controller = new AbortController();
-    carregarAgendamentos(controller.signal);
-    return () => controller.abort();
+    const ativoRef = { current: true };
+    carregarAgendamentos(ativoRef);
+    return () => {
+      ativoRef.current = false;
+    };
   }, [carregarAgendamentos]);
 
   const proximos = useMemo(
@@ -240,19 +261,7 @@ export default function MeusAgendamentos({ onNavigate, onRemarcar, token: tokenP
     setCancelandoId(item.id);
 
     try {
-      const resp = await fetch(`${API_URL}/agendamentos/${item.id}/cancelar`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-      });
-
-      const dados = await resp.json().catch(() => ({}));
-      if (!resp.ok) {
-        setErro(dados.erro || 'Não foi possível cancelar o agendamento.');
-        return;
-      }
+      await agendamentosApi.cancelar(item.id, token);
 
       setAgendamentos((prev) =>
         prev.map((ag) =>
@@ -260,8 +269,8 @@ export default function MeusAgendamentos({ onNavigate, onRemarcar, token: tokenP
         )
       );
       setSucesso(`Agendamento de ${item.servico} cancelado com sucesso.`);
-    } catch {
-      setErro('Não foi possível conectar ao servidor ao cancelar.');
+    } catch (err) {
+      setErro(err?.message || 'Não foi possível cancelar o agendamento.');
     } finally {
       setCancelandoId(null);
     }
