@@ -1,0 +1,23 @@
+# Dependências
+node_modules/
+
+# Variáveis de ambiente (senhas e chaves)
+.env
+.env.*
+!.env.example
+
+# Build
+dist/
+build/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Deploy
+.vercel/
+
+# Sistema e editores
+.DS_Store
+Thumbs.db
+.idea/

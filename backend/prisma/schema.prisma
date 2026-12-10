@@ -1,0 +1,103 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Perfil {
+  CLIENTE
+  ADMIN
+}
+
+enum StatusAgendamento {
+  AGENDADO
+  CONFIRMADO
+  CANCELADO
+  CONCLUIDO
+}
+
+model Usuario {
+  id           Int           @id @default(autoincrement())
+  nome         String
+  email        String        @unique
+  senhaHash    String        @map("senha_hash")
+  telefone     String?
+  perfil       Perfil        @default(CLIENTE)
+  cep          String?
+  logradouro   String?
+  bairro       String?
+  cidade       String?
+  uf           String?
+  criadoEm     DateTime      @default(now()) @map("criado_em")
+  agendamentos Agendamento[]
+
+  @@map("usuarios")
+}
+
+model Servico {
+  id             Int                   @id @default(autoincrement())
+  nome           String
+  descricao      String?
+  duracaoMin     Int                   @map("duracao_min")
+  preco          Decimal               @db.Decimal(10, 2)
+  ativo          Boolean               @default(true)
+  profissionais  ProfissionalServico[]
+  agendamentos   Agendamento[]
+
+  @@map("servicos")
+}
+
+model Profissional {
+  id            Int                   @id @default(autoincrement())
+  nome          String
+  especialidade String?
+  ativo         Boolean               @default(true)
+  servicos      ProfissionalServico[]
+  agendamentos  Agendamento[]
+  horarios      HorarioTrabalho[]
+
+  @@map("profissionais")
+}
+
+model ProfissionalServico {
+  profissionalId Int          @map("profissional_id")
+  servicoId      Int          @map("servico_id")
+  profissional   Profissional @relation(fields: [profissionalId], references: [id], onDelete: Cascade)
+  servico        Servico      @relation(fields: [servicoId], references: [id], onDelete: Cascade)
+
+  @@id([profissionalId, servicoId])
+  @@map("profissional_servico")
+}
+
+model Agendamento {
+  id             Int               @id @default(autoincrement())
+  clienteId      Int               @map("cliente_id")
+  profissionalId Int               @map("profissional_id")
+  servicoId      Int               @map("servico_id")
+  inicio         DateTime
+  fim            DateTime
+  status         StatusAgendamento @default(AGENDADO)
+  observacoes    String?
+  criadoEm       DateTime          @default(now()) @map("criado_em")
+
+  cliente        Usuario           @relation(fields: [clienteId], references: [id])
+  profissional   Profissional      @relation(fields: [profissionalId], references: [id])
+  servico        Servico           @relation(fields: [servicoId], references: [id])
+
+  @@index([profissionalId, inicio])
+  @@map("agendamentos")
+}
+
+model HorarioTrabalho {
+  id             Int          @id @default(autoincrement())
+  profissionalId Int          @map("profissional_id")
+  diaSemana      Int          @map("dia_semana") // 0 = domingo ... 6 = sábado
+  horaInicio     String       @map("hora_inicio") // ex.: "09:00"
+  horaFim        String       @map("hora_fim")    // ex.: "18:00"
+  profissional   Profissional @relation(fields: [profissionalId], references: [id], onDelete: Cascade)
+
+  @@map("horarios_trabalho")
+}
