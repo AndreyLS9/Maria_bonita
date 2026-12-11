@@ -1,4 +1,7 @@
 require('dotenv').config();
+if (!process.env.JWT_SECRET) {
+  throw new Error('Defina JWT_SECRET no ambiente');
+}
 const express = require('express');
 const cors = require('cors');
 
@@ -26,6 +29,7 @@ app.use(
   })
 );
 app.use(express.json());
+app.use((req, res, next) => { req.body = req.body || {}; next(); });
 
 app.get('/', (req, res) => {
   res.json({ mensagem: 'API do salão funcionando' });

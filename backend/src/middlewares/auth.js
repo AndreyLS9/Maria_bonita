@@ -12,7 +12,7 @@ function autenticar(req, res, next) {
   try {
     const payload = jwt.verify(
       token,
-      process.env.JWT_SECRET || 'dev_secret_change_me'
+      process.env.JWT_SECRET
     );
     req.usuario = { id: payload.id, perfil: payload.perfil };
     next();
